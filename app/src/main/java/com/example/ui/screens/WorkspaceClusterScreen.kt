@@ -128,6 +128,13 @@ fun WorkspaceClusterScreen(
     val linuxNodes by viewModel.linuxNodes.collectAsState()
     val linuxAlerts by viewModel.linuxAlerts.collectAsState()
     val linuxHubState by viewModel.linuxHubState.collectAsState()
+    val antigravityConfig by viewModel.antigravityConfig.collectAsState()
+    val antigravityEvents by viewModel.antigravityEvents.collectAsState()
+    val adminUsers by viewModel.adminUsers.collectAsState()
+    val activeAdminUser by viewModel.activeAdminUser.collectAsState()
+    val adminPolicy by viewModel.adminPolicy.collectAsState()
+    val adminAuditLogs by viewModel.adminAuditLogs.collectAsState()
+    val lastAdminActionResult by viewModel.lastAdminActionResult.collectAsState()
 
     var activeSubTab by remember { mutableIntStateOf(0) }
     // 0: Native Backup & Clusters
@@ -135,6 +142,8 @@ fun WorkspaceClusterScreen(
     // 2: Trial & Error Library (Sources-Data)
     // 3: Recurring Beta Testers
     // 4: Linux Desktop Sentry
+    // 5: Antigravity IDE Bridge
+    // 6: Administration & User Management (RBAC)
 
     // Dialog States
     var showCreateBackupDialog by remember { mutableStateOf(false) }
@@ -167,7 +176,8 @@ fun WorkspaceClusterScreen(
             nodeCount = pergamusNodes.size,
             trialCount = trialEntries.size,
             testerCount = betaTesters.size,
-            linuxCount = linuxNodes.size
+            linuxCount = linuxNodes.size,
+            adminUsersCount = adminUsers.size
         )
 
         // Tab Content
@@ -237,6 +247,33 @@ fun WorkspaceClusterScreen(
                     onToggleIsolateNode = { viewModel.toggleIsolateLinuxNode(it) },
                     onRemoveNode = { viewModel.removeLinuxNode(it) },
                     onAddManualNode = { h, ip, d -> viewModel.registerManualLinuxNode(h, ip, d) }
+                )
+                5 -> AntigravityBridgeTab(
+                    config = antigravityConfig,
+                    hubState = linuxHubState,
+                    events = antigravityEvents,
+                    onSaveCloudProject = { pid, email -> viewModel.saveAntigravityCloudProject(pid, email) },
+                    onTogglePotrazRedaction = { viewModel.setAntigravityPotrazRedaction(it) },
+                    onToggleHubServer = { viewModel.toggleLinuxHubServer() },
+                    onVerifyHandshake = { viewModel.verifyAntigravityHandshake() }
+                )
+                6 -> AdminUserManagementTab(
+                    users = adminUsers,
+                    activeUser = activeAdminUser,
+                    policy = adminPolicy,
+                    auditLogs = adminAuditLogs,
+                    workspaces = workspaces,
+                    lastActionResult = lastAdminActionResult,
+                    onProvisionUser = { name, code, email, role, wsId, mfa ->
+                        viewModel.provisionAdminUser(name, code, email, role, wsId, mfa)
+                    },
+                    onAssignRole = { uid, role -> viewModel.assignAdminUserRole(uid, role) },
+                    onSetStatus = { uid, status -> viewModel.setAdminUserStatus(uid, status) },
+                    onToggleMfa = { uid, enabled -> viewModel.toggleAdminUserMfa(uid, enabled) },
+                    onRemoveUser = { uid -> viewModel.removeAdminUser(uid) },
+                    onSwitchOperator = { uid -> viewModel.switchActiveAdminOperator(uid) },
+                    onUpdatePolicy = { pol -> viewModel.updateAdminGovernancePolicy(pol) },
+                    onBuildExportJson = { viewModel.exportAdminComplianceJson() }
                 )
             }
         }
@@ -493,14 +530,17 @@ private fun WorkspaceSubTabBar(
     nodeCount: Int,
     trialCount: Int,
     testerCount: Int,
-    linuxCount: Int
+    linuxCount: Int,
+    adminUsersCount: Int
 ) {
     val tabs = listOf(
         "💾 Native Backup ($backupCount)",
         "🌐 Nodes Pergamus ($nodeCount)",
         "📚 Trial & Error ($trialCount)",
         "👥 Recurring Beta ($testerCount)",
-        "🐧 Linux Desktop ($linuxCount)"
+        "🐧 Linux Desktop ($linuxCount)",
+        "🚀 Antigravity IDE",
+        "🛡️ Admin & Users ($adminUsersCount)"
     )
 
     Row(

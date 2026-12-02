@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "wifi-sentinel-soc": {
+      "command": "python3",
+      "args": [
+        "sentinel_mcp_server.py"
+      ],
+      "env": {
+        "SENTINEL_HUB_HOST": "127.0.0.1",
+        "SENTINEL_HUB_PORT": "8721",
+        "SENTINEL_OPERATOR": "GOIS9836",
+        "POTRAZ_REDACTION": "STRICT"
+      }
+    }
+  }
+}

@@ -14,9 +14,12 @@ import androidx.room.RoomDatabase
         com.example.wifisentinel.data.local.SentinelDeviceEntity::class,
         com.example.wifisentinel.data.local.SentinelAlertEntity::class,
         NetworkConnectionHistoryEntity::class,
-        DetectedThreatEntity::class
+        DetectedThreatEntity::class,
+        AdminUserEntity::class,
+        AdminPolicyEntity::class,
+        AdminAuditLogEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -28,6 +31,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun sentinelAlertDao(): com.example.wifisentinel.data.local.SentinelAlertDao
     abstract fun networkConnectionHistoryDao(): NetworkConnectionHistoryDao
     abstract fun detectedThreatDao(): DetectedThreatDao
+    abstract fun adminUserDao(): AdminUserDao
+    abstract fun adminPolicyDao(): AdminPolicyDao
+    abstract fun adminAuditLogDao(): AdminAuditLogDao
 
     companion object {
         @Volatile

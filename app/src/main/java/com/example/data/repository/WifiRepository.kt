@@ -127,9 +127,10 @@ class WifiRepository(
             )
 
             // Check if device is unauthorized and generate security alert if not recognized
-            if (!isAuth && !dev.isSelf && !dev.isGateway) {
-                // Raise alert if it's new
-                if (existing == null) {
+            if (!isAuth && !dev.isSelf && !dev.isGateway && !dev.isFalsePositiveSuppressed) {
+                // Raise alert if it's new and not an unresolvable SELinux ARP-fallback placeholder
+                val isSyntheticFallback = MacSanitizer.isPlaceholderOrPrivacyMac(dev.macAddress)
+                if (existing == null && !isSyntheticFallback) {
                     val isRandom = dev.isRandomizedMac
                     database.securityAlertDao().insert(
                         SecurityAlertEntity(

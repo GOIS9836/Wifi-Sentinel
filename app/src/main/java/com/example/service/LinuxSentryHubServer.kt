@@ -98,11 +98,30 @@ object LinuxSentryHubServer {
                 }
             }
 
+            val clientIp = client.inetAddress?.hostAddress ?: "127.0.0.1"
+
             when {
                 method == "POST" && path.startsWith("/api/v1/telemetry/ingest") -> {
                     val body = bodyBuilder.toString()
                     LinuxSentryManager.ingestTelemetryJson(body)
                     sendJsonResponse(output, 200, """{"status":"BENEDICTUS","accepted":true,"timestamp":${System.currentTimeMillis()}}""")
+                }
+                method == "GET" && path.startsWith("/api/v1/antigravity/status") -> {
+                    val json = AntigravityBridgeManager.buildStatusJson(clientIp)
+                    sendJsonResponse(output, 200, json)
+                }
+                method == "GET" && path.startsWith("/api/v1/antigravity/context") -> {
+                    val json = AntigravityBridgeManager.buildSanitizedContextJson(clientIp)
+                    sendJsonResponse(output, 200, json)
+                }
+                method == "POST" && path.startsWith("/api/v1/antigravity/action") -> {
+                    val body = bodyBuilder.toString()
+                    val json = AntigravityBridgeManager.handleAntigravityActionJson(body, clientIp)
+                    sendJsonResponse(output, 200, json)
+                }
+                method == "GET" && (path.startsWith("/api/v1/admin/status") || path.startsWith("/api/v1/admin/users")) -> {
+                    val json = AdminUserManagementManager.buildSanitizedAdminSummaryJson()
+                    sendJsonResponse(output, 200, json)
                 }
                 method == "GET" && path.startsWith("/api/v1/nodes") -> {
                     val nodes = LinuxSentryManager.linuxNodes.value
@@ -113,6 +132,19 @@ object LinuxSentryHubServer {
                     }
                     sb.append("]")
                     sendJsonResponse(output, 200, sb.toString())
+                }
+                method == "GET" && path.startsWith("/agent/sentinel_mcp_server.py") -> {
+                    val mcpFile = File("/sentinel_mcp_server.py")
+                    val content = if (mcpFile.exists() && mcpFile.canRead()) {
+                        mcpFile.readText()
+                    } else {
+                        "# WiFi Sentinel MCP Server\nprint('MCP Server Ready')\n"
+                    }
+                    sendTextResponse(output, 200, content, "text/x-python")
+                }
+                method == "GET" && path.startsWith("/agent/mcp_config.json") -> {
+                    val json = AntigravityBridgeManager.buildMcpConfigJson()
+                    sendJsonResponse(output, 200, json)
                 }
                 method == "GET" && path.startsWith("/agent/wifi_sentinel_desktop.py") -> {
                     val scriptFile = File("/wifi_sentinel_desktop.py")
@@ -138,7 +170,7 @@ object LinuxSentryHubServer {
                         <!DOCTYPE html>
                         <html>
                         <head>
-                            <title>WiFi Sentinel Hub • Linux Defender</title>
+                            <title>WiFi Sentinel Hub • Linux & Antigravity Bridge</title>
                             <style>
                                 body { background: #0B0F19; color: #E2E8F0; font-family: monospace; padding: 24px; }
                                 h1 { color: #00E5FF; }
@@ -152,6 +184,9 @@ object LinuxSentryHubServer {
                             <div class="card">
                                 <h3>Status: <span class="badge">ACTIVE // BENEDICTUS</span></h3>
                                 <p>Ingestion Endpoint: <code>POST /api/v1/telemetry/ingest</code></p>
+                                <p>Antigravity MCP Status: <a href="/api/v1/antigravity/status">/api/v1/antigravity/status</a></p>
+                                <p>Antigravity Sanitized Context: <a href="/api/v1/antigravity/context">/api/v1/antigravity/context</a></p>
+                                <p>Download Antigravity MCP Server: <a href="/agent/sentinel_mcp_server.py">sentinel_mcp_server.py</a></p>
                                 <p>Download Desktop Agent: <a href="/agent/wifi_sentinel_desktop.py">wifi_sentinel_desktop.py</a></p>
                                 <p>One-line Linux Deployment: <code>curl -sSL http://THIS_IP:8721/agent/install.sh | bash</code></p>
                             </div>

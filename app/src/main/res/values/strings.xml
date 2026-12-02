@@ -1,3 +1,25 @@
 <resources>
     <string name="app_name">WiFi Sentinel</string>
+    <string name="antigravity_tab_title">Antigravity IDE Bridge</string>
+    <string name="antigravity_tab_subtitle">Model Context Protocol (MCP) • Google Cloud Auth • POTRAZ Ch. 12:07</string>
+    <string name="antigravity_project_card_title">Google Cloud Project &amp; Antigravity Login</string>
+    <string name="antigravity_project_id_label">Google Cloud Project ID (e.g. gen-lang-client-012345)</string>
+    <string name="antigravity_operator_email_label">Workspace / AI Studio Account Email</string>
+    <string name="antigravity_save_project_btn">Save Cloud Project ID</string>
+    <string name="antigravity_copy_gcloud_btn">Copy gcloud Auth &amp; API Setup</string>
+    <string name="antigravity_mcp_card_title">MCP Server &amp; Sentinel Hub (:8721)</string>
+    <string name="antigravity_verify_handshake_btn">Verify MCP Handshake</string>
+    <string name="antigravity_copy_mcp_config_btn">Copy .agents/mcp_config.json</string>
+    <string name="antigravity_potraz_toggle_label">Strict POTRAZ Ch. 12:07 SHA-256 Redaction</string>
+    <string name="antigravity_events_title">MCP Tool &amp; Bridge Audit Log</string>
+    <string name="antigravity_events_empty">No Antigravity MCP requests recorded yet. Run /sync-sentinel-hub in Antigravity IDE.</string>
+    <string name="admin_tab_title">Administration &amp; User Management</string>
+    <string name="admin_tab_subtitle">Zero-Trust RBAC • Operator Roster • Governance Policies • POTRAZ Ch. 12:07</string>
+    <string name="admin_provision_user_btn">Add Operator</string>
+    <string name="admin_copy_audit_btn">Copy Compliance JSON</string>
+    <string name="admin_policy_section_title">Governance &amp; Access Policies</string>
+    <string name="admin_rbac_matrix_title">Role Permission Matrix</string>
+    <string name="admin_roster_title">Authorized Operators &amp; Users</string>
+    <string name="admin_audit_log_title">Immutable Admin Audit Trail</string>
+    <string name="admin_audit_empty">No governance or role mutations recorded yet.</string>
 </resources>

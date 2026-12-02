@@ -202,4 +202,58 @@ class NetworkSummaryReportTest {
         assertTrue(text.contains("ACTIONABLE RECOMMENDATIONS"))
         assertTrue(text.contains("192.168.1.50"))
     }
+
+    @Test
+    fun testBlockedAndSuppressedHostsExcludedFromUnknownCountAndFalsePositiveAlertsFiltered() {
+        val wifiState = WifiConnectionState(
+            isConnected = true,
+            ssid = "Sentinel_Secure_Net",
+            bssid = "3C:52:82:A4:91:00",
+            rssi = -59,
+            signalPercent = 82,
+            linkSpeedMbps = 433,
+            frequencyMhz = 5180,
+            channel = 36,
+            band = "5 GHz",
+            ipAddress = "10.114.68.32",
+            gatewayIp = "10.114.68.1"
+        )
+
+        val devices = listOf(
+            DiscoveredDevice(ip = "10.114.68.1", macAddress = "00:1A:2B:3C:4D:01", isGateway = true, isAuthorized = true),
+            DiscoveredDevice(ip = "10.114.68.32", macAddress = "02:00:00:00:00:01", isSelf = true, isAuthorized = true),
+            DiscoveredDevice(ip = "10.114.68.111", macAddress = "02:00:5E:7F:01:6F", isFalsePositiveSuppressed = true, isFlaggedUnknown = true),
+            DiscoveredDevice(ip = "10.114.68.59", macAddress = "02:00:5E:7F:01:3B", isBlocked = true, isFlaggedUnknown = true)
+        )
+
+        val alerts = listOf(
+            SecurityAlertEntity(
+                id = 1,
+                title = "Unverified Host (Private MAC)",
+                description = "Old dismissed private MAC warning",
+                deviceIp = "10.114.68.111",
+                deviceMac = "02:00:5E:7F:01:6F",
+                severity = "CRITICAL",
+                isFalsePositive = true
+            )
+        )
+
+        val report = NetworkReportGenerator.generateReport(
+            wifiState = wifiState,
+            discoveredDevices = devices,
+            whitelistedCount = 2,
+            nearbyAps = emptyList(),
+            alerts = alerts,
+            isGatewayLocked = true,
+            isGatewayMatch = true,
+            duplicationStatus = DuplicationGuardStatus(isEnforced = true),
+            isZeroToleranceActive = true
+        )
+
+        assertEquals(0, report.unknownDevicesCount)
+        assertEquals(1, report.blockedDevicesCount)
+        assertEquals(1, report.falsePositivesCount)
+        assertEquals(0, report.incidents.totalCount)
+        assertEquals(100, report.overallHealthScore)
+    }
 }

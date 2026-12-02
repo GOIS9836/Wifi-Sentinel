@@ -77,6 +77,16 @@ import com.example.data.model.BetaFlightRunResult
 import com.example.data.model.LinuxEndpointNode
 import com.example.data.model.LinuxEndpointAlert
 import com.example.data.model.LinuxHubServerState
+import com.example.data.model.AntigravityBridgeConfig
+import com.example.data.model.AntigravitySessionEvent
+import com.example.data.local.AdminAuditLogEntity
+import com.example.data.local.AdminUserEntity
+import com.example.data.model.AdminActionResult
+import com.example.data.model.AdminPolicyState
+import com.example.data.model.AdminRole
+import com.example.data.model.UserAccountStatus
+import com.example.service.AdminUserManagementManager
+import com.example.service.AntigravityBridgeManager
 import com.example.service.LinuxSentryManager
 import com.example.service.LinuxSentryHubServer
 import android.net.Uri
@@ -233,6 +243,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
     private var previousGatewayMac: String = "00:1A:2B:3C:4D:01"
     private var previousSsid: String = "Office_Ultra_5G"
     private var previousBssid: String = "3C:52:82:A4:91:00"
+    private var hasInitializedGatewayBaseline: Boolean = false
 
     private val _recentGatewayTransitions = MutableStateFlow<List<GatewayTransitionEvent>>(
         listOf(
@@ -692,12 +703,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
                         processedDevices
                     }
 
+                    val activeGatewayIp = _wifiState.value.gatewayIp.ifBlank { _lockedGatewayIp.value }
+                    val activeGatewayMac = processedDevices.find { it.isGateway }?.macAddress ?: _lockedGatewayMac.value
                     val (finalDevices, violations) = if (_isZeroToleranceDuplicationActive.value) {
                         ZeroToleranceDuplicationGuard.enforceZeroDuplication(
                             devices = activeDevicesForProcessing,
                             expectedSubnetBase = _wifiState.value.ipAddress.substringBeforeLast("."),
-                            primaryGatewayIp = _lockedGatewayIp.value,
-                            primaryGatewayMac = _lockedGatewayMac.value
+                            primaryGatewayIp = activeGatewayIp,
+                            primaryGatewayMac = activeGatewayMac
                         )
                     } else {
                         Pair(processedDevices, emptyList())
@@ -715,7 +728,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
 
                     // Background Detection: Flag unknown devices and tag with AI Hardening Notes
                     val taggedDevices = finalDevices.map { dev ->
-                        val isUnknown = !dev.isAuthorized && !dev.isSelf && !dev.isGateway
+                        val isUnknown = !dev.isAuthorized && !dev.isSelf && !dev.isGateway && !dev.isFalsePositiveSuppressed && !dev.isBlocked
                         if (isUnknown) {
                             val rec = _networkHardeningRecommendations.value.find { 
                                 it.targetDeviceIp == dev.ip || it.targetDeviceMac.equals(dev.macAddress, ignoreCase = true) 
@@ -907,12 +920,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
                     devices
                 }
 
+                val activeGatewayIp = _wifiState.value.gatewayIp.ifBlank { _lockedGatewayIp.value }
+                val activeGatewayMac = processedDevices.find { it.isGateway }?.macAddress ?: _lockedGatewayMac.value
                 val (finalDevices, violations) = if (_isZeroToleranceDuplicationActive.value) {
                     ZeroToleranceDuplicationGuard.enforceZeroDuplication(
                         devices = processedDevices,
                         expectedSubnetBase = _wifiState.value.ipAddress.substringBeforeLast("."),
-                        primaryGatewayIp = _lockedGatewayIp.value,
-                        primaryGatewayMac = _lockedGatewayMac.value
+                        primaryGatewayIp = activeGatewayIp,
+                        primaryGatewayMac = activeGatewayMac
                     )
                 } else {
                     Pair(processedDevices, emptyList())
@@ -928,9 +943,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
                     )
                 }
 
-                // Tag unknown devices
+                // Tag unknown devices (excluding Zero-FP suppressed and quarantined hosts)
                 val taggedDevices = finalDevices.map { dev ->
-                    val isUnknown = !dev.isAuthorized && !dev.isSelf && !dev.isGateway
+                    val isUnknown = !dev.isAuthorized && !dev.isSelf && !dev.isGateway && !dev.isFalsePositiveSuppressed && !dev.isBlocked
                     if (isUnknown) {
                         val rec = _networkHardeningRecommendations.value.find { 
                             it.targetDeviceIp == dev.ip || it.targetDeviceMac.equals(dev.macAddress, ignoreCase = true) 
@@ -1269,6 +1284,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
         val currentSsid = newState.ssid
         val currentBssid = newState.bssid
         val currentGwMac = _discoveredDevices.value.find { it.isGateway }?.macAddress ?: "00:1A:2B:3C:4D:01"
+
+        // Cold-start baseline sync: adopt live network's gateway without raising a bogus 192.168.1.1 -> live shift
+        if (!hasInitializedGatewayBaseline && currentGwIp.isNotBlank()) {
+            hasInitializedGatewayBaseline = true
+            previousGatewayIp = currentGwIp
+            previousGatewayMac = currentGwMac
+            previousSsid = currentSsid
+            previousBssid = currentBssid
+            if (_lockedGatewayIp.value == "192.168.1.1" && currentGwIp != "192.168.1.1") {
+                _lockedGatewayIp.value = currentGwIp
+                _lockedGatewayMac.value = currentGwMac
+            }
+            return
+        }
 
         // Check if gateway or network changed
         var detectedEvent: GatewayTransitionEvent? = null
@@ -2130,17 +2159,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
             _isGeneratingReport.value = true
             val scanStart = System.currentTimeMillis()
             try {
-                val alerts = repository.getRecentSecurityAlertsList(limit = 25)
+                val liveWifi = _wifiState.value
+                val currentSubnetBase = liveWifi.ipAddress.substringBeforeLast(".")
+                val rawAlerts = repository.getRecentSecurityAlertsList(limit = 50)
+                // Scope report incidents to active subnet/alerts that are not dismissed false positives or synthetic ARP fallbacks
+                val scopedAlerts = rawAlerts.filter { alert ->
+                    !alert.isFalsePositive &&
+                        !com.example.security.MacSanitizer.isPlaceholderOrPrivacyMac(alert.deviceMac) &&
+                        (currentSubnetBase.isBlank() ||
+                            alert.deviceIp.startsWith("$currentSubnetBase.") ||
+                            alert.deviceIp == liveWifi.gatewayIp ||
+                            alert.deviceIp == "BLE Perimeter")
+                }.take(25)
+
+                val devices = _discoveredDevices.value
                 val isGatewayLocked = _gatewayLockdownActive.value
-                val gwDevice = _discoveredDevices.value.find { it.isGateway }
-                val isGatewayMatch = !isGatewayLocked || (gwDevice == null || gwDevice.macAddress.equals(_lockedGatewayMac.value, ignoreCase = true))
+                val gwDevice = devices.find { it.isGateway || it.ip == liveWifi.gatewayIp }
+                val isTrustedInDb = trustedGateways.value.any { it.gatewayIp == liveWifi.gatewayIp }
+                val isGatewayMatch = !isGatewayLocked ||
+                    isTrustedInDb ||
+                    ((liveWifi.gatewayIp.isBlank() || liveWifi.gatewayIp == _lockedGatewayIp.value) &&
+                        (gwDevice == null || (!gwDevice.isRogueGateway && gwDevice.macAddress.equals(_lockedGatewayMac.value, ignoreCase = true))))
+
+                val activeWhitelisted = if (devices.isNotEmpty()) {
+                    devices.count { (it.isAuthorized || it.isSelf || it.isGateway) && !it.isBlocked }
+                } else {
+                    whitelistedCount.value
+                }
+
                 val durationMs = (System.currentTimeMillis() - scanStart).coerceAtLeast(1850L)
                 val report = NetworkReportGenerator.generateReport(
-                    wifiState = _wifiState.value,
-                    discoveredDevices = _discoveredDevices.value,
-                    whitelistedCount = whitelistedCount.value,
+                    wifiState = liveWifi,
+                    discoveredDevices = devices,
+                    whitelistedCount = activeWhitelisted,
                     nearbyAps = _nearbyAccessPoints.value,
-                    alerts = alerts,
+                    alerts = scopedAlerts,
                     isGatewayLocked = isGatewayLocked,
                     isGatewayMatch = isGatewayMatch,
                     duplicationStatus = _duplicationGuardStatus.value,
@@ -2958,6 +3011,108 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
     fun registerManualLinuxNode(hostname: String, ip: String, distro: String) {
         LinuxSentryManager.registerManualNode(hostname, ip, distro)
     }
+
+    // ==========================================
+    // GOOGLE ANTIGRAVITY IDE & MCP BRIDGE
+    // ==========================================
+    val antigravityConfig: StateFlow<AntigravityBridgeConfig> = run {
+        AntigravityBridgeManager.init(application)
+        AntigravityBridgeManager.config
+    }
+    val antigravityEvents: StateFlow<List<AntigravitySessionEvent>> = AntigravityBridgeManager.sessionEvents
+
+    fun saveAntigravityCloudProject(projectId: String, operatorEmail: String) {
+        AntigravityBridgeManager.updateCloudProjectConfig(projectId, operatorEmail)
+    }
+
+    fun setAntigravityPotrazRedaction(enabled: Boolean) {
+        AntigravityBridgeManager.setPotrazStrictRedaction(enabled)
+    }
+
+    fun verifyAntigravityHandshake() {
+        viewModelScope.launch {
+            AntigravityBridgeManager.handleAntigravityActionJson(
+                rawBody = """{"action":"PING_HANDSHAKE"}""",
+                clientIp = "Local-UI-Handshake"
+            )
+        }
+    }
+
+    // ==========================================
+    // ADMINISTRATION & USER MANAGEMENT (RBAC)
+    // ==========================================
+    val adminUsers: StateFlow<List<AdminUserEntity>> = run {
+        AdminUserManagementManager.init(application)
+        AdminUserManagementManager.users
+    }
+    val activeAdminUser: StateFlow<AdminUserEntity?> = AdminUserManagementManager.activeUser
+    val adminPolicy: StateFlow<AdminPolicyState> = AdminUserManagementManager.policy
+    val adminAuditLogs: StateFlow<List<AdminAuditLogEntity>> = AdminUserManagementManager.auditLogs
+
+    private val _lastAdminActionResult = MutableStateFlow<AdminActionResult?>(null)
+    val lastAdminActionResult: StateFlow<AdminActionResult?> = _lastAdminActionResult.asStateFlow()
+
+    fun clearAdminActionBanner() {
+        _lastAdminActionResult.value = null
+    }
+
+    fun provisionAdminUser(
+        displayName: String,
+        operatorCode: String,
+        email: String,
+        role: AdminRole,
+        workspaceId: String,
+        mfaEnabled: Boolean
+    ) {
+        viewModelScope.launch {
+            _lastAdminActionResult.value = AdminUserManagementManager.createOrUpdateUser(
+                displayName = displayName,
+                operatorCode = operatorCode,
+                rawEmail = email,
+                role = role,
+                workspaceId = workspaceId,
+                mfaEnabled = mfaEnabled
+            )
+        }
+    }
+
+    fun assignAdminUserRole(userId: String, newRole: AdminRole) {
+        viewModelScope.launch {
+            _lastAdminActionResult.value = AdminUserManagementManager.assignRole(userId, newRole)
+        }
+    }
+
+    fun setAdminUserStatus(userId: String, newStatus: UserAccountStatus) {
+        viewModelScope.launch {
+            _lastAdminActionResult.value = AdminUserManagementManager.setUserStatus(userId, newStatus)
+        }
+    }
+
+    fun toggleAdminUserMfa(userId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            _lastAdminActionResult.value = AdminUserManagementManager.setUserMfa(userId, enabled)
+        }
+    }
+
+    fun removeAdminUser(userId: String) {
+        viewModelScope.launch {
+            _lastAdminActionResult.value = AdminUserManagementManager.removeUser(userId)
+        }
+    }
+
+    fun switchActiveAdminOperator(userId: String) {
+        viewModelScope.launch {
+            _lastAdminActionResult.value = AdminUserManagementManager.switchActiveOperator(userId)
+        }
+    }
+
+    fun updateAdminGovernancePolicy(newState: AdminPolicyState) {
+        viewModelScope.launch {
+            _lastAdminActionResult.value = AdminUserManagementManager.updatePolicy(newState)
+        }
+    }
+
+    fun exportAdminComplianceJson(): String = AdminUserManagementManager.buildSanitizedAdminSummaryJson()
 
     // =========================================================================
     // COMPLIANT SELF-DEFENSE & PRIVACY GUARD ACTIONS (NETWORK GUARD & MAC SANITIZER)

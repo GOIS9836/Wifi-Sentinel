@@ -44,6 +44,8 @@ class MacSanitizerTest {
         assertTrue(MacSanitizer.isPlaceholderMac("--"))
         assertTrue(MacSanitizer.isPlaceholderMac("02:00:00:00:00:00"))
         assertTrue(MacSanitizer.isPlaceholderMac("00:00:00:00:00:00"))
+        assertTrue(MacSanitizer.isPlaceholderMac("02:00:5E:7F:01:6F"))
+        assertFalse(MacSanitizer.isRandomizedMac("02:00:5E:7F:01:6F"))
         assertFalse(MacSanitizer.isPlaceholderMac("00:1A:2B:3C:4D:5E"))
         assertEquals("SHORT", MacSanitizer.maskMacAddress("SHORT"))
         assertEquals("INVALID:MAC:LEN:EXTRA:BITS:HERE:NOW", MacSanitizer.maskMacAddress("INVALID:MAC:LEN:EXTRA:BITS:HERE:NOW"))

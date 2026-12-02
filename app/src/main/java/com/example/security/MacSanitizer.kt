@@ -22,12 +22,14 @@ object MacSanitizer {
      */
     fun isPlaceholderOrPrivacyMac(macAddress: String): Boolean {
         val clean = macAddress.trim().uppercase()
-        return clean.isBlank() || clean in setOf(
-            "--", "UNKNOWN", "N/A", "NONE", "INCOMPLETE",
-            "02:00:00:00:00:00", // Android default privacy MAC
-            "00:00:00:00:00:00", // Null MAC
-            "FF:FF:FF:FF:FF:FF"  // Broadcast MAC
-        )
+        return clean.isBlank() ||
+            clean.startsWith("02:00:5E:7F:01:") || // Non-root SELinux ARP-unresolvable synthetic fallback
+            clean in setOf(
+                "--", "UNKNOWN", "N/A", "NONE", "INCOMPLETE",
+                "02:00:00:00:00:00", // Android default privacy MAC
+                "00:00:00:00:00:00", // Null MAC
+                "FF:FF:FF:FF:FF:FF"  // Broadcast MAC
+            )
     }
 
     /**

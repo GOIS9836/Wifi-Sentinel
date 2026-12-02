@@ -1,0 +1,22 @@
+# Prevent Antigravity from indexing Gradle caches, compiled outputs, and secrets (saves token quota)
+.gradle/
+.kotlin/
+.build-outputs/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+.idea/
+*.apk
+*.aab
+*.dex
+*.jar
+*.keystore
+debug.keystore.base64
+.env
+local.properties
+*.log
+app/src/test/screenshots/
+__pycache__/
+*.pyc

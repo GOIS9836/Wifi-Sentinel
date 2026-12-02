@@ -56,8 +56,10 @@ object NetworkReportGenerator {
             deductions += 5
         }
 
-        // Unknown / unauthorized hosts
-        val unknownCount = discoveredDevices.count { it.isFlaggedUnknown || (!it.isAuthorized && !it.isSelf && !it.isGateway && !it.isFalsePositiveSuppressed) }
+        // Unknown / unauthorized hosts (strictly excluding blocked and Zero-FP suppressed hosts)
+        val unknownCount = discoveredDevices.count {
+            !it.isAuthorized && !it.isSelf && !it.isGateway && !it.isBlocked && !it.isFalsePositiveSuppressed
+        }
         val blockedCount = discoveredDevices.count { it.isBlocked }
         val falsePositivesCount = discoveredDevices.count { it.isFalsePositiveSuppressed }
         deductions += (unknownCount * 12).coerceAtMost(30)
@@ -67,8 +69,11 @@ object NetworkReportGenerator {
             deductions += (duplicationStatus.totalViolations * 15).coerceAtMost(30)
         }
 
+        // Exclude alerts already dismissed as false positives
+        val activeAlerts = alerts.filter { !it.isFalsePositive }
+
         // Recent Critical Incidents (unacknowledged)
-        val recentCriticalCount = alerts.count { !it.isAcknowledged && it.severity.equals("CRITICAL", ignoreCase = true) }
+        val recentCriticalCount = activeAlerts.count { !it.isAcknowledged && it.severity.equals("CRITICAL", ignoreCase = true) }
         deductions += (recentCriticalCount * 6).coerceAtMost(24)
 
         val healthScore = (100 - deductions).coerceIn(15, 100)
@@ -81,20 +86,20 @@ object NetworkReportGenerator {
         }
 
         // 3. Incident Tallies
-        val criticalCount = alerts.count { it.severity.equals("CRITICAL", ignoreCase = true) }
-        val highCount = alerts.count { it.severity.equals("HIGH", ignoreCase = true) }
-        val mediumCount = alerts.count { it.severity.equals("MEDIUM", ignoreCase = true) || it.severity.equals("WARNING", ignoreCase = true) }
-        val unacknowledgedCount = alerts.count { !it.isAcknowledged }
+        val criticalCount = activeAlerts.count { it.severity.equals("CRITICAL", ignoreCase = true) }
+        val highCount = activeAlerts.count { it.severity.equals("HIGH", ignoreCase = true) }
+        val mediumCount = activeAlerts.count { it.severity.equals("MEDIUM", ignoreCase = true) || it.severity.equals("WARNING", ignoreCase = true) }
+        val unacknowledgedCount = activeAlerts.count { !it.isAcknowledged }
 
         val incidentTally = IncidentTally(
-            totalCount = alerts.size,
+            totalCount = activeAlerts.size,
             criticalCount = criticalCount,
             highCount = highCount,
             mediumCount = mediumCount,
             unacknowledgedCount = unacknowledgedCount
         )
 
-        val recentIncidentItems = alerts.take(12).map { alert ->
+        val recentIncidentItems = activeAlerts.take(12).map { alert ->
             ReportIncidentItem(
                 id = alert.id,
                 title = alert.title,
