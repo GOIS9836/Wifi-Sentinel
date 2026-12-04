@@ -22,4 +22,17 @@
     <string name="admin_roster_title">Authorized Operators &amp; Users</string>
     <string name="admin_audit_log_title">Immutable Admin Audit Trail</string>
     <string name="admin_audit_empty">No governance or role mutations recorded yet.</string>
+    <string name="sim_guard_title">SIM &amp; Cellular Baseband Guard</string>
+    <string name="sim_guard_subtitle">Zero-Trust SIM Swap Defense • IMSI-Catcher 2G Shield • POTRAZ Ch. 12:07</string>
+    <string name="sim_guard_permission_title">Enhanced SIM Slot Inspection Available</string>
+    <string name="sim_guard_permission_desc">Grant Phone State permission to inspect multi-SIM / eSIM slots and carrier IDs. Raw ICCID, IMSI, and phone numbers are never stored in cleartext.</string>
+    <string name="sim_guard_grant_permission_btn">Grant SIM Read Access</string>
+    <string name="sim_guard_lock_baseline_btn">Lock SIM Baseline</string>
+    <string name="sim_guard_unlock_baseline_btn">Reset Baseline</string>
+    <string name="sim_guard_run_audit_btn">Run SIM Audit</string>
+    <string name="sim_guard_copy_audit_btn">Copy SIM Audit JSON</string>
+    <string name="sim_guard_safe_lockdown_btn">Engage Safe Lockdown</string>
+    <string name="sim_guard_release_lockdown_btn">Release Lockdown</string>
+    <string name="sim_guard_events_title">SIM Guard Event &amp; Anomaly Ledger</string>
+    <string name="sim_guard_events_empty">No SIM swap, 2G downgrade, or carrier anomalies detected.</string>
 </resources>

@@ -129,10 +129,12 @@ fun SentinelApp(viewModel: MainViewModel) {
     val discoveredDevices by viewModel.discoveredDevices.collectAsState()
     val btDevices by viewModel.perimeterBtDevices.collectAsState()
     val activeGatewayAlert by viewModel.activeGatewayAlert.collectAsState()
+    val simGuardState by viewModel.simGuardState.collectAsState()
 
     val unauthorizedHostCount = discoveredDevices.count { !it.isAuthorized && !it.isSelf && !it.isGateway }
     val btThreatCount = btDevices.count { it.isZeroToleranceFlagged && !it.isQuarantined }
-    val totalThreatCount = unauthorizedHostCount + btThreatCount + (if (activeGatewayAlert != null) 1 else 0)
+    val simThreatCount = if (simGuardState.isHighRiskAlertActive) maxOf(1, simGuardState.activeAnomalyCount) else 0
+    val totalThreatCount = unauthorizedHostCount + btThreatCount + simThreatCount + (if (activeGatewayAlert != null) 1 else 0)
 
     val scannedApps by viewModel.scannedApps.collectAsState()
     val antivirusThreatCount = scannedApps.count {

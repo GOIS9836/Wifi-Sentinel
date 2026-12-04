@@ -122,7 +122,8 @@ fun SecurityDashboardScreen(
     viewModel: MainViewModel,
     modifier: Modifier = Modifier,
     onNavigateToHostRadar: () -> Unit = {},
-    onNavigateToSentry: () -> Unit = {}
+    onNavigateToSentry: () -> Unit = {},
+    onNavigateToSimGuard: () -> Unit = {}
 ) {
     val quarantinedCount by viewModel.totalQuarantinedCount.collectAsStateWithLifecycle()
     val isAutonomousQuarantineRemovalActive by viewModel.isAutonomousQuarantineRemovalActive.collectAsStateWithLifecycle()
@@ -141,6 +142,7 @@ fun SecurityDashboardScreen(
     val primaryTrustedGateway by viewModel.primaryTrustedGateway.collectAsStateWithLifecycle()
     val gatewayDiagnostics by viewModel.gatewayDiagnostics.collectAsStateWithLifecycle()
     val isDiagnosingGateway by viewModel.isDiagnosingGateway.collectAsStateWithLifecycle()
+    val simGuardState by viewModel.simGuardState.collectAsStateWithLifecycle()
 
     var showAddGatewayDialog by remember { mutableStateOf(false) }
     var showAddTrustedGatewayDialog by remember { mutableStateOf(false) }
@@ -208,6 +210,49 @@ fun SecurityDashboardScreen(
                 onToggleFpFilter = { viewModel.setFpFilterEnabled(it) },
                 onSimulateAnomaly = { viewModel.simulateGatewayAnomalyForTesting() }
             )
+        }
+
+        // 2.6 SIM & Cellular Baseband Guard Quick-Posture Card
+        item {
+            val simColor = when (simGuardState.postureStatus) {
+                "CRITICAL_BREACH", "LOCKDOWN" -> CyberRed
+                "WARNING" -> CyberAmber
+                else -> CyberGreen
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CyberSurface)
+                    .border(1.dp, simColor.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                    .clickable(onClick = onNavigateToSimGuard)
+                    .padding(14.dp)
+                    .testTag("dashboard_sim_guard_card"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "SIM & Cellular Baseband Guard • ${simGuardState.postureStatus}",
+                        color = simColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        text = "Slots: ${simGuardState.simSlots.size} • " +
+                            (if (simGuardState.isBaselineLocked) "Baseline Locked" else "Baseline Unlocked") +
+                            " • Alerts: ${simGuardState.activeAnomalyCount}",
+                        color = TextSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = "Open SIM Guard",
+                    tint = CyberCyan,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
 
         // 3. Gemini API Network Risk Score & Threat Vectors Card

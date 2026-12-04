@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -167,6 +168,10 @@ fun SecurityScreen(
         else -> devices
     }
 
+    BackHandler(enabled = currentSecurityTab != 0) {
+        currentSecurityTab = 0
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -180,26 +185,28 @@ fun SecurityScreen(
                 .clip(RoundedCornerShape(12.dp))
                 .background(CyberSurfaceElevated)
                 .border(1.dp, CyberBorder, RoundedCornerShape(12.dp))
+                .horizontalScroll(rememberScrollState())
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             listOf(
-                "🛡️ Threat Dashboard",
-                "⚡ Sentry & Whitelist",
-                "🏢 Opifex & Pergamus"
+                "🛡️ Dashboard",
+                "⚡ Sentry",
+                "📱 SIM Guard",
+                "🏢 Opifex"
             ).forEachIndexed { index, label ->
                 val isSelected = currentSecurityTab == index
                 Box(
                     modifier = Modifier
-                        .weight(1f)
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (isSelected) CyberCyan.copy(alpha = 0.2f) else Color.Transparent)
                         .clickable { currentSecurityTab = index }
-                        .padding(vertical = 8.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
                         .testTag(
                             when (index) {
                                 0 -> "tab_security_dashboard"
                                 1 -> "tab_sentry_whitelist"
+                                2 -> "tab_sim_guard"
                                 else -> "tab_opifex_pergamus"
                             }
                         ),
@@ -222,7 +229,8 @@ fun SecurityScreen(
                 viewModel = viewModel,
                 modifier = Modifier.fillMaxSize(),
                 onNavigateToHostRadar = { currentSecurityTab = 1 },
-                onNavigateToSentry = { currentSecurityTab = 1 }
+                onNavigateToSentry = { currentSecurityTab = 1 },
+                onNavigateToSimGuard = { currentSecurityTab = 2 }
             )
         } else if (currentSecurityTab == 1) {
             LazyColumn(
@@ -528,6 +536,11 @@ fun SecurityScreen(
             }
         }
         }
+        } else if (currentSecurityTab == 2) {
+            SimGuardScreen(
+                viewModel = viewModel,
+                modifier = Modifier.fillMaxSize()
+            )
         } else {
             WorkspaceClusterScreen(
                 viewModel = viewModel,

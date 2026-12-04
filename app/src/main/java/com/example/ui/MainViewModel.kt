@@ -89,6 +89,11 @@ import com.example.service.AdminUserManagementManager
 import com.example.service.AntigravityBridgeManager
 import com.example.service.LinuxSentryManager
 import com.example.service.LinuxSentryHubServer
+import com.example.data.local.SimGuardEventEntity
+import com.example.data.local.TrustedSimBaselineEntity
+import com.example.data.model.SimGuardActionResult
+import com.example.data.model.SimGuardUiState
+import com.example.service.SimGuardManager
 import android.net.Uri
 import android.provider.Settings
 import kotlinx.coroutines.Job
@@ -2292,6 +2297,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
                         }
 
                         _scannedApps.value = processedResults
+                        SimGuardManager.updateCorrelatedApps(processedResults)
                         _antivirusState.value = _antivirusState.value.copy(
                             isScanning = false,
                             scanProgress = 1f,
@@ -3113,6 +3119,99 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
     }
 
     fun exportAdminComplianceJson(): String = AdminUserManagementManager.buildSanitizedAdminSummaryJson()
+
+    // ==========================================
+    // ZERO-TRUST SIM & CELLULAR BASEBAND GUARD
+    // ==========================================
+    val simGuardState: StateFlow<SimGuardUiState> = run {
+        SimGuardManager.init(application)
+        SimGuardManager.uiState
+    }
+    val trustedSimBaselines: StateFlow<List<TrustedSimBaselineEntity>> = SimGuardManager.baselines
+    val simGuardEvents: StateFlow<List<SimGuardEventEntity>> = SimGuardManager.events
+
+    private val _lastSimGuardActionResult = MutableStateFlow<SimGuardActionResult?>(null)
+    val lastSimGuardActionResult: StateFlow<SimGuardActionResult?> = _lastSimGuardActionResult.asStateFlow()
+
+    fun clearSimGuardActionBanner() {
+        _lastSimGuardActionResult.value = null
+    }
+
+    fun refreshSimGuardAudit() {
+        viewModelScope.launch {
+            SimGuardManager.refreshAuditSync(getApplication())
+        }
+    }
+
+    fun toggleSimGuardEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            _lastSimGuardActionResult.value = SimGuardManager.toggleGuardEnabled(enabled)
+        }
+    }
+
+    fun toggleImsiCatcherShield(enabled: Boolean) {
+        viewModelScope.launch {
+            _lastSimGuardActionResult.value = SimGuardManager.toggleImsiCatcherShield(enabled)
+        }
+    }
+
+    fun lockCurrentSimBaseline() {
+        viewModelScope.launch {
+            _lastSimGuardActionResult.value = SimGuardManager.lockCurrentSimBaseline()
+        }
+    }
+
+    fun resetSimBaseline() {
+        viewModelScope.launch {
+            _lastSimGuardActionResult.value = SimGuardManager.resetSimBaseline()
+        }
+    }
+
+    fun triggerSimSafeLockdown() {
+        viewModelScope.launch {
+            guardManager.executeSafeLockdown()
+            _lastSimGuardActionResult.value = SimGuardManager.setCellularLockdown(true)
+        }
+    }
+
+    fun releaseSimSafeLockdown() {
+        viewModelScope.launch {
+            guardManager.releaseLockdown()
+            _lastSimGuardActionResult.value = SimGuardManager.setCellularLockdown(false)
+        }
+    }
+
+    fun simulateSimSwapAttack() {
+        viewModelScope.launch {
+            _lastSimGuardActionResult.value = SimGuardManager.simulateSimSwapAttack()
+        }
+    }
+
+    fun simulate2gImsiCatcherDowngrade() {
+        viewModelScope.launch {
+            _lastSimGuardActionResult.value = SimGuardManager.simulate2gImsiCatcherDowngrade()
+        }
+    }
+
+    fun clearSimGuardSimulation() {
+        viewModelScope.launch {
+            _lastSimGuardActionResult.value = SimGuardManager.clearSimulationAndRefresh()
+        }
+    }
+
+    fun acknowledgeSimGuardEvent(eventId: Long) {
+        viewModelScope.launch {
+            _lastSimGuardActionResult.value = SimGuardManager.acknowledgeEvent(eventId)
+        }
+    }
+
+    fun acknowledgeAllSimGuardEvents() {
+        viewModelScope.launch {
+            _lastSimGuardActionResult.value = SimGuardManager.acknowledgeAllEvents()
+        }
+    }
+
+    fun exportSimGuardComplianceJson(): String = SimGuardManager.buildSanitizedSimGuardJson()
 
     // =========================================================================
     // COMPLIANT SELF-DEFENSE & PRIVACY GUARD ACTIONS (NETWORK GUARD & MAC SANITIZER)

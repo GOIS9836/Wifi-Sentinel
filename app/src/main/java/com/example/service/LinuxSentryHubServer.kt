@@ -123,6 +123,10 @@ object LinuxSentryHubServer {
                     val json = AdminUserManagementManager.buildSanitizedAdminSummaryJson()
                     sendJsonResponse(output, 200, json)
                 }
+                method == "GET" && path.startsWith("/api/v1/sim-guard/status") -> {
+                    val json = SimGuardManager.buildSanitizedSimGuardJson()
+                    sendJsonResponse(output, 200, json)
+                }
                 method == "GET" && path.startsWith("/api/v1/nodes") -> {
                     val nodes = LinuxSentryManager.linuxNodes.value
                     val sb = StringBuilder("[")
