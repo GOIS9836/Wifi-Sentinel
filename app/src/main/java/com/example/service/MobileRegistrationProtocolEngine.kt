@@ -25,7 +25,7 @@ data class MobileAdmissionRecord(
     val id: String,
     val identifierType: RegistrationIdentifierType,
     val macAddress: String,
-    val rawPhoneNumber: String = "",
+    val phonePseudonymHash: String = "",
     val maskedPhoneNumber: String = "",
     val ownerName: String,
     val deviceLabel: String,
@@ -59,17 +59,9 @@ object MobileRegistrationProtocolEngine {
     private val PHONE_PATTERN = Regex("^\\+?[0-9]{7,15}$")
 
     /**
-     * Masks phone number PII according to privacy directives (e.g. +263772****39).
+     * Masks phone number PII according to POTRAZ Chapter 12:07 directives (e.g. "+263 77 *** 8739").
      */
-    fun maskPhoneNumber(phone: String): String {
-        val clean = phone.trim().replace(Regex("[\\s\\-\\(\\)]"), "")
-        if (clean.length <= 6) {
-            return clean.take(2) + "****"
-        }
-        val prefix = clean.take(7)
-        val suffix = clean.takeLast(2)
-        return "$prefix****$suffix"
-    }
+    fun maskPhoneNumber(phone: String): String = MacSanitizer.maskMsisdn(phone)
 
     /**
      * Normalizes and validates a MAC address string.
@@ -111,9 +103,14 @@ object MobileRegistrationProtocolEngine {
             )
 
         val cleanPhone = if (contactPhone.isNotBlank()) sanitizePhone(contactPhone) ?: "" else ""
+        val phoneHash = if (cleanPhone.isNotBlank()) MacSanitizer.hashIdentifier(cleanPhone) else ""
         val maskedPhone = if (cleanPhone.isNotBlank()) maskPhoneNumber(cleanPhone) else ""
-        val finalLabel = deviceLabel.ifBlank { "Mobile-${cleanMac.takeLast(5).replace(":", "")}" }
-        val finalOwner = ownerName.ifBlank { "Authorized Mobile User" }
+        val finalLabel = MacSanitizer.sanitizeTelecomPii(
+            deviceLabel.ifBlank { "Mobile-${cleanMac.takeLast(5).replace(":", "")}" }
+        )
+        val finalOwner = MacSanitizer.sanitizeTelecomPii(
+            ownerName.ifBlank { "Authorized Mobile User" }
+        )
 
         val isRandomized = MacSanitizer.isRandomizedMac(cleanMac)
         val vendorDesc = if (isRandomized) "Mobile Client (Randomized LAA)" else "Mobile Client (Physical OUI)"
@@ -134,7 +131,7 @@ object MobileRegistrationProtocolEngine {
             id = "ADM-MAC-${cleanMac.replace(":", "")}",
             identifierType = RegistrationIdentifierType.DEVICE_MAC,
             macAddress = cleanMac,
-            rawPhoneNumber = cleanPhone,
+            phonePseudonymHash = phoneHash,
             maskedPhoneNumber = maskedPhone,
             ownerName = finalOwner,
             deviceLabel = finalLabel,
@@ -153,7 +150,8 @@ object MobileRegistrationProtocolEngine {
 
     /**
      * Registers and admits a mobile user by verified Phone Number.
-     * Binds phone identity to network admission records.
+     * Enforces POTRAZ Chapter 12:07 minimization: persists only salted SHA-256 pseudonym hashes
+     * and masked MSISDN labels (never raw phone numbers).
      */
     suspend fun registerByPhone(
         deviceDao: NetworkDeviceDao,
@@ -168,9 +166,15 @@ object MobileRegistrationProtocolEngine {
                 message = "Invalid phone number format. Expected valid E.164 or local phone number."
             )
 
+        val phoneHash = MacSanitizer.hashIdentifier(cleanPhone)
+        val phoneToken = phoneHash.take(12).uppercase()
         val maskedPhone = maskPhoneNumber(cleanPhone)
-        val finalOwner = ownerName.ifBlank { "Authorized Phone User" }
-        val finalLabel = deviceLabel.ifBlank { "Mobile-$finalOwner" }
+        val finalOwner = MacSanitizer.sanitizeTelecomPii(
+            ownerName.ifBlank { "Authorized Phone User" }
+        )
+        val finalLabel = MacSanitizer.sanitizeTelecomPii(
+            deviceLabel.ifBlank { "Mobile-$finalOwner" }
+        )
 
         // If MAC address is optionally supplied at registration time, whitelist it immediately
         var resolvedMac = ""
@@ -190,8 +194,8 @@ object MobileRegistrationProtocolEngine {
                 deviceDao.insertOrUpdate(entity)
             }
         } else {
-            // Generate pseudo-identifier for pre-admission pairing
-            resolvedMac = "PHONE:${cleanPhone.takeLast(8)}"
+            // Generate deterministic POTRAZ SHA-256 pseudonym identifier (zero raw MSISDN digits)
+            resolvedMac = "PHONE:$phoneToken"
             val entity = NetworkDeviceEntity(
                 macAddress = resolvedMac,
                 ipAddress = "",
@@ -205,15 +209,15 @@ object MobileRegistrationProtocolEngine {
         }
 
         val record = MobileAdmissionRecord(
-            id = "ADM-PH-${cleanPhone.takeLast(8)}",
+            id = "ADM-PH-$phoneToken",
             identifierType = RegistrationIdentifierType.PHONE_NUMBER,
             macAddress = resolvedMac,
-            rawPhoneNumber = cleanPhone,
+            phonePseudonymHash = phoneHash,
             maskedPhoneNumber = maskedPhone,
             ownerName = finalOwner,
             deviceLabel = finalLabel,
             isApproved = true,
-            notes = "Admitted via Phone Protocol: Verified Owner $finalOwner"
+            notes = "Admitted via Phone Protocol (POTRAZ Ch. 12:07 Hashed): Verified Owner $finalOwner"
         )
 
         updateAdmissionsList(record)
@@ -226,15 +230,17 @@ object MobileRegistrationProtocolEngine {
     }
 
     /**
-     * Validates whether a device's MAC or phone number is registered and authorized.
+     * Validates whether a device's MAC or phone number (matched via SHA-256 pseudonym)
+     * is registered and authorized.
      */
     fun isAuthorized(identifier: String): Boolean {
-        val clean = identifier.trim().uppercase()
+        val clean = identifier.trim()
+        val candidatePhoneHash = sanitizePhone(clean)?.let { MacSanitizer.hashIdentifier(it) }
         return _registeredAdmissions.value.any {
             it.isApproved && (
                 it.macAddress.equals(clean, ignoreCase = true) ||
-                it.rawPhoneNumber.contains(clean) ||
-                it.maskedPhoneNumber.contains(clean)
+                (candidatePhoneHash != null && it.phonePseudonymHash == candidatePhoneHash) ||
+                (it.maskedPhoneNumber.isNotBlank() && it.maskedPhoneNumber.contains(clean, ignoreCase = true))
             )
         }
     }

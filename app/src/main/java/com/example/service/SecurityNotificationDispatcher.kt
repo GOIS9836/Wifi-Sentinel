@@ -37,6 +37,7 @@ object SecurityNotificationDispatcher {
 
     const val EXTRA_NAVIGATE_TO_SECURITY = "extra_navigate_security"
     const val EXTRA_NAVIGATE_TO_CLEANER = "extra_navigate_cleaner"
+    const val EXTRA_NAVIGATE_TO_SIM_GUARD = "extra_navigate_sim_guard"
     const val EXTRA_INSPECT_MAC = "extra_inspect_mac"
 
     fun initNotificationChannel(context: Context) {
@@ -361,6 +362,65 @@ object SecurityNotificationDispatcher {
             NotificationManagerCompat.from(context).notify(2002, notification)
             true
         } catch (e: SecurityException) {
+            false
+        }
+    }
+
+    /**
+     * Dispatches a high-priority local notification when SIM Guard detects a SIM swap,
+     * unexpected SIM removal, rogue carrier shift, or 2G IMSI-catcher radio downgrade.
+     */
+    fun postSimGuardAlert(
+        context: Context,
+        title: String,
+        description: String,
+        severity: String,
+        eventKey: String
+    ): Boolean {
+        initNotificationChannel(context)
+        if (!areNotificationsAllowed(context)) return false
+
+        val safeTitle = com.example.security.MacSanitizer.sanitizeTelecomPii(title)
+        val safeDesc = com.example.security.MacSanitizer.sanitizeTelecomPii(description)
+        val notificationId = 3100 + (eventKey.hashCode() and 0x0FFF)
+
+        val tapIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_NAVIGATE_TO_SECURITY, true)
+            putExtra(EXTRA_NAVIGATE_TO_SIM_GUARD, true)
+        }
+
+        val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            tapIntent,
+            pendingFlags
+        )
+
+        val isCritical = severity.equals("CRITICAL", ignoreCase = true)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification_shield)
+            .setContentTitle(if (isCritical) "🚨 SIM Guard Critical Alert: $safeTitle" else "⚠️ SIM Guard Notice: $safeTitle")
+            .setContentText(safeDesc)
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$safeDesc\n\nPOTRAZ Ch. 12:07 Hash Key: ${eventKey.take(16)}..."))
+            .setPriority(if (isCritical) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .setColor(if (isCritical) 0xFFEF4444.toInt() else 0xFFF59E0B.toInt())
+            .build()
+
+        return try {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+            true
+        } catch (_: SecurityException) {
             false
         }
     }

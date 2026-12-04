@@ -84,6 +84,7 @@ data class SimGuardUiState(
     val lastAuditTimestamp: Long = 0L,
     val statusMessage: String = "SIM Guard active & POTRAZ Ch. 12:07 compliant.",
     val isSimulatedOverrideActive: Boolean = false,
+    val isBackgroundListenersActive: Boolean = false,
     val deviceAuthorizedForBaseband: Boolean = false
 )
 

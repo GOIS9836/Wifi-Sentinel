@@ -5,10 +5,14 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
+import android.telephony.TelephonyCallback
+import android.telephony.TelephonyDisplayInfo
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import com.example.data.local.AppDatabase
@@ -67,6 +71,21 @@ object SimGuardManager {
     @Volatile
     private var lastKnownHarvesterApps: List<String> = emptyList()
 
+    @Volatile
+    private var isBackgroundMonitoringActive = false
+
+    @Volatile
+    private var registeredNetworkCallback: ConnectivityManager.NetworkCallback? = null
+
+    @Volatile
+    private var registeredSubListener: SubscriptionManager.OnSubscriptionsChangedListener? = null
+
+    @Volatile
+    private var registeredTelephonyCallbackObj: Any? = null
+
+    private val notifiedAlertHashes = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    private val callbackExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+
     private val _uiState = MutableStateFlow(SimGuardUiState())
     val uiState: StateFlow<SimGuardUiState> = _uiState.asStateFlow()
 
@@ -104,6 +123,146 @@ object SimGuardManager {
         val db = resolveDb(ctx) ?: return
         isInitialized = true
         refreshAuditSync(ctx, db)
+    }
+
+    /**
+     * Registers event-driven background listeners on ConnectivityManager (TRANSPORT_CELLULAR),
+     * SubscriptionManager (SIM/eSIM slot additions & removals), and API 31+ TelephonyCallback
+     * (radio generation / 2G downgrade shifts). Safe and idempotent across repeated calls.
+     */
+    @SuppressLint("MissingPermission")
+    fun startBackgroundMonitoring(context: Context? = appContext) {
+        val ctx = (context ?: appContext)?.applicationContext ?: return
+        appContext = ctx
+        if (isBackgroundMonitoringActive) {
+            // Re-try registering permission-gated TelephonyCallback if READ_PHONE_STATE was newly granted
+            registerTelephonyCallbackIfPermitted(ctx)
+            return
+        }
+
+        var armedAny = false
+
+        // 1. ConnectivityManager cellular transport callback
+        try {
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            if (cm != null && registeredNetworkCallback == null) {
+                val cb = object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) = scheduleLiveAudit()
+                    override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = scheduleLiveAudit()
+                    override fun onLost(network: Network) = scheduleLiveAudit()
+                }
+                val req = NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
+                    .build()
+                cm.registerNetworkCallback(req, cb)
+                registeredNetworkCallback = cb
+                armedAny = true
+            }
+        } catch (_: Throwable) {
+        }
+
+        // 2. SubscriptionManager hot-swap / eSIM change listener
+        try {
+            val sm = ctx.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
+            if (sm != null && registeredSubListener == null) {
+                val listener = object : SubscriptionManager.OnSubscriptionsChangedListener() {
+                    override fun onSubscriptionsChanged() {
+                        scheduleLiveAudit()
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    sm.addOnSubscriptionsChangedListener(callbackExecutor, listener)
+                } else {
+                    @Suppress("DEPRECATION")
+                    sm.addOnSubscriptionsChangedListener(listener)
+                }
+                registeredSubListener = listener
+                armedAny = true
+            }
+        } catch (_: Throwable) {
+        }
+
+        // 3. API 31+ TelephonyCallback for instant radio generation / 2G downgrade monitoring
+        if (registerTelephonyCallbackIfPermitted(ctx)) {
+            armedAny = true
+        }
+
+        isBackgroundMonitoringActive = armedAny
+        _uiState.update { it.copy(isBackgroundListenersActive = armedAny) }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun registerTelephonyCallbackIfPermitted(ctx: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        if (registeredTelephonyCallbackObj != null) return true
+        val hasPerm = ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_PHONE_STATE) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!hasPerm) return false
+
+        return try {
+            val tm = ctx.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager ?: return false
+            val cb = object : TelephonyCallback(),
+                TelephonyCallback.DataConnectionStateListener,
+                TelephonyCallback.DisplayInfoListener {
+                override fun onDataConnectionStateChanged(state: Int, networkType: Int) {
+                    scheduleLiveAudit()
+                }
+
+                override fun onDisplayInfoChanged(telephonyDisplayInfo: TelephonyDisplayInfo) {
+                    scheduleLiveAudit()
+                }
+            }
+            tm.registerTelephonyCallback(callbackExecutor, cb)
+            registeredTelephonyCallbackObj = cb
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun stopBackgroundMonitoring() {
+        val ctx = appContext
+        if (ctx != null) {
+            try {
+                registeredNetworkCallback?.let { cb ->
+                    val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                    cm?.unregisterNetworkCallback(cb)
+                }
+            } catch (_: Throwable) {
+            }
+            try {
+                registeredSubListener?.let { listener ->
+                    val sm = ctx.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as? SubscriptionManager
+                    sm?.removeOnSubscriptionsChangedListener(listener)
+                }
+            } catch (_: Throwable) {
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                try {
+                    val cb = registeredTelephonyCallbackObj as? TelephonyCallback
+                    val tm = ctx.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+                    if (cb != null) {
+                        tm?.unregisterTelephonyCallback(cb)
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        registeredNetworkCallback = null
+        registeredSubListener = null
+        registeredTelephonyCallbackObj = null
+        isBackgroundMonitoringActive = false
+        _uiState.update { it.copy(isBackgroundListenersActive = false) }
+    }
+
+    private fun scheduleLiveAudit() {
+        val ctx = appContext ?: return
+        scope.launch {
+            try {
+                refreshAuditSync(ctx)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     /**
@@ -173,6 +332,10 @@ object SimGuardManager {
                 "Monitoring active SIM/baseband posture. Lock a baseline for swap protection."
         }
 
+        if (hasPerm && isBackgroundMonitoringActive && ctx != null) {
+            registerTelephonyCallbackIfPermitted(ctx)
+        }
+
         val nextState = currentState.copy(
             isBaselineLocked = storedBaselines.isNotEmpty(),
             lockedBaselineHash = primaryBaseline?.pseudonymHash ?: "",
@@ -191,6 +354,7 @@ object SimGuardManager {
             lastAuditTimestamp = System.currentTimeMillis(),
             statusMessage = MacSanitizer.sanitizeTelecomPii(statusMsg),
             isSimulatedOverrideActive = simulatedSlotsOverride != null,
+            isBackgroundListenersActive = isBackgroundMonitoringActive,
             deviceAuthorizedForBaseband = kk8Authorized
         )
         _uiState.value = nextState
@@ -841,6 +1005,16 @@ object SimGuardManager {
                         timestamp = now
                     )
                 )
+                val ctx = appContext
+                if (ctx != null && severity == "CRITICAL" && notifiedAlertHashes.add(hash)) {
+                    SecurityNotificationDispatcher.postSimGuardAlert(
+                        context = ctx,
+                        title = type.label,
+                        description = sanitizedDesc,
+                        severity = severity,
+                        eventKey = hash
+                    )
+                }
             }
         }
     }

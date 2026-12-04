@@ -158,4 +158,36 @@ class SimGuardManagerTest {
         assertFalse(dbBaselines.first().carrierName.contains(rawIccid))
         assertFalse(dbBaselines.first().carrierName.contains(rawImsi))
     }
+
+    @Test
+    fun `background SIM guard listener lifecycle arms and disarms idempotently`() = runBlocking {
+        SimGuardManager.startBackgroundMonitoring(context)
+        val firstState = SimGuardManager.refreshAuditSync(context)
+        assertTrue(firstState.isBackgroundListenersActive)
+
+        SimGuardManager.stopBackgroundMonitoring()
+        val stoppedState = SimGuardManager.uiState.value
+        assertFalse(stoppedState.isBackgroundListenersActive)
+    }
+
+    @Test
+    fun `mobile registration protocol stores zero raw phone digits under POTRAZ Ch 12-07`() = runBlocking {
+        val rawPhone = "+263772528739"
+        val res = com.example.service.MobileRegistrationProtocolEngine.registerByPhone(
+            deviceDao = db.networkDeviceDao(),
+            phoneNumber = rawPhone,
+            ownerName = "Liberty Kondo",
+            deviceLabel = "KK8"
+        )
+        assertTrue(res.isSuccess)
+        val record = res.record!!
+        assertFalse("Masked number must hide core MSISDN", record.maskedPhoneNumber.contains("772528"))
+        assertFalse("Synthetic MAC key must not expose raw suffix", record.macAddress.contains("72528739"))
+        assertTrue("Phone pseudonym must be SHA-256 hex digest", record.phonePseudonymHash.length == 64)
+
+        val storedDevice = db.networkDeviceDao().getDeviceByMac(record.macAddress)
+        assertTrue(storedDevice != null)
+        assertFalse(storedDevice!!.customName.contains("772528"))
+        assertTrue(com.example.service.MobileRegistrationProtocolEngine.isAuthorized(rawPhone))
+    }
 }

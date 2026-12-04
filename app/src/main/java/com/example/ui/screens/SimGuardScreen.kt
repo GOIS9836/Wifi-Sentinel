@@ -72,6 +72,7 @@ import com.example.data.model.BasebandInterfaceInfo
 import com.example.data.model.SimGuardUiState
 import com.example.data.model.SimSlotState
 import com.example.data.model.SimSlotTelemetry
+import com.example.service.SimGuardManager
 import com.example.ui.MainViewModel
 import com.example.ui.theme.AlertRedGlow
 import com.example.ui.theme.CyberAmber
@@ -103,9 +104,10 @@ fun SimGuardScreen(
     val phoneStateLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
+        SimGuardManager.startBackgroundMonitoring(context)
         viewModel.refreshSimGuardAudit()
         val msg = if (granted) {
-            "Phone State access granted — multi-SIM & carrier telemetry active."
+            "Phone State access granted — live SIM & 2G radio listeners active."
         } else {
             "Running in zero-permission fallback SIM & baseband telemetry mode."
         }
@@ -113,6 +115,7 @@ fun SimGuardScreen(
     }
 
     LaunchedEffect(Unit) {
+        SimGuardManager.startBackgroundMonitoring(context)
         viewModel.refreshSimGuardAudit()
     }
 
@@ -394,13 +397,17 @@ private fun SimGuardHeroCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                StatusPillBadge(label = "POSTURE: ${state.postureStatus}", color = statusColor)
+                StatusPillBadge(label = state.postureStatus, color = statusColor)
                 StatusPillBadge(
-                    label = if (state.isBaselineLocked) "BASELINE LOCKED" else "UNLOCKED",
+                    label = if (state.isBaselineLocked) "LOCKED" else "UNLOCKED",
                     color = if (state.isBaselineLocked) CyberGreen else CyberAmber
+                )
+                StatusPillBadge(
+                    label = if (state.isBackgroundListenersActive) "LIVE BG" else "ON-DEMAND",
+                    color = if (state.isBackgroundListenersActive) CyberTeal else TextMuted
                 )
                 StatusPillBadge(
                     label = "${state.activeAnomalyCount} ALERTS",

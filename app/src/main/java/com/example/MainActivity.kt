@@ -123,6 +123,10 @@ fun SentinelApp(viewModel: MainViewModel) {
             else -> 0
         }
     }
+    val initialSecuritySubTab = remember {
+        val intent = activity?.intent
+        if (intent?.getBooleanExtra(SecurityNotificationDispatcher.EXTRA_NAVIGATE_TO_SIM_GUARD, false) == true) 2 else 0
+    }
     var selectedTab by remember { mutableIntStateOf(initialTab) }
 
     val wifiState by viewModel.wifiState.collectAsState()
@@ -216,7 +220,10 @@ fun SentinelApp(viewModel: MainViewModel) {
                         viewModel = viewModel,
                         onNavigateToSecurity = { selectedTab = 1 }
                     )
-                    1 -> SecurityScreen(viewModel = viewModel)
+                    1 -> SecurityScreen(
+                        viewModel = viewModel,
+                        initialSubTab = initialSecuritySubTab
+                    )
                     2 -> AntivirusCleanerScreen(viewModel = viewModel)
                     3 -> AiAdvisorScreen(viewModel = viewModel)
                     4 -> ChannelRadarScreen(viewModel = viewModel)

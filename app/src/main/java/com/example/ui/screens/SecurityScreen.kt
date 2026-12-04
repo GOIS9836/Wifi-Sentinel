@@ -112,7 +112,8 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun SecurityScreen(
     viewModel: MainViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialSubTab: Int = 0
 ) {
     val devices by viewModel.discoveredDevices.collectAsState()
     val isScanning by viewModel.isSubnetScanning.collectAsState()
@@ -155,7 +156,7 @@ fun SecurityScreen(
     var aliasInput by remember { mutableStateOf("") }
     var showAlertsDialog by remember { mutableStateOf(false) }
     var showGatewayTransitionsDialog by remember { mutableStateOf(false) }
-    var currentSecurityTab by remember { mutableIntStateOf(0) } // 0 = DASHBOARD, 1 = SENTRY & WHITELIST
+    var currentSecurityTab by remember(initialSubTab) { mutableIntStateOf(initialSubTab.coerceIn(0, 3)) } // 0 = DASHBOARD, 1 = SENTRY, 2 = SIM GUARD, 3 = OPIFEX
 
     val unauthorizedList = devices.filter { !it.isAuthorized && !it.isSelf && !it.isGateway && !it.isFalsePositiveSuppressed }
     val fpSuppressedList = devices.filter { it.isFalsePositiveSuppressed || (it.isRandomizedMac && it.isAuthorized) }
