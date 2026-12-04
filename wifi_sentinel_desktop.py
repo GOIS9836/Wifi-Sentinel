@@ -55,12 +55,12 @@ ROGUE_WATCHED_PORTS = {
 # 1. POTRAZ CHAPTER 12:07 CRYPTOGRAPHIC ANONYMIZATION
 # =============================================================================
 
-def hash_identifier(identifier: str, salt: str = "WiFiSentinel-Salt-V1") -> str:
-    """
-    POTRAZ Ch. 12:07 Privacy Invariant:
-    Deterministic SHA-256 pseudonymization of MAC addresses and IPs before logging.
-    """
-    digest = hashlib.sha256(f"{identifier}:{salt}".encode("utf-8"))
+def hash_identifier(identifier: str, salt: Optional[str] = None) -> str:
+    """Pseudonymize an identifier with a deployment-specific secret salt."""
+    secret_salt = salt or os.environ.get("WIFI_SENTINEL_HASH_SALT", "")
+    if not secret_salt:
+        raise ValueError("WIFI_SENTINEL_HASH_SALT must be configured")
+    digest = hashlib.sha256(f"{identifier}:{secret_salt}".encode("utf-8"))
     return digest.hexdigest()
 
 def mask_mac(mac: str) -> str:
@@ -330,19 +330,26 @@ class LinuxFirewallEnforcer:
     @staticmethod
     def block_mac(mac: str) -> Tuple[bool, str]:
         norm = mac.strip().upper()
-        cmd = ["iptables", "-I", "INPUT", "-m", "mac", "--mac-source", norm, "-j", "DROP"]
+        # Host INPUT rules affect this Linux host only; they cannot isolate a Wi-Fi peer.
+        if not re.fullmatch(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}", norm):
+            return False, "Invalid MAC address"
+        iface, _, _ = LinuxTelemetryProfiler.get_default_interface()
+        if not iface.startswith(("wlan", "wlp", "wl")):
+            return False, "Refusing local firewall action: active route is not a Wi-Fi interface"
+        cmd = ["iptables", "-I", "INPUT", "-i", iface, "-m", "mac", "--mac-source", norm, "-j", "DROP"]
         if os.geteuid() != 0:
             cmd = ["sudo"] + cmd
         try:
             subprocess.check_call(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return True, f"Blocked MAC {norm} via iptables"
+            return False, f"Host-only INPUT rule installed for {norm} on {iface}; LAN peer isolation was not enforced"
         except Exception as e:
             return False, f"Failed: {e} (Need root/sudo privileges)"
 
     @staticmethod
     def unblock_mac(mac: str) -> Tuple[bool, str]:
         norm = mac.strip().upper()
-        cmd = ["iptables", "-D", "INPUT", "-m", "mac", "--mac-source", norm, "-j", "DROP"]
+        iface, _, _ = LinuxTelemetryProfiler.get_default_interface()
+        cmd = ["iptables", "-D", "INPUT", "-i", iface, "-m", "mac", "--mac-source", norm, "-j", "DROP"]
         if os.geteuid() != 0:
             cmd = ["sudo"] + cmd
         try:
@@ -365,7 +372,7 @@ class LinuxFirewallEnforcer:
 # =============================================================================
 
 def sync_telemetry_to_hub(hub_host: str, hub_port: int, report: Dict[str, Any]) -> Tuple[bool, str]:
-    endpoint = f"http://{hub_host}:{hub_port}/api/v1/telemetry/ingest"
+    endpoint = f"https://{hub_host}:{hub_port}/api/v1/telemetry/ingest"
     payload = {
         "node_id": report["hostname"],
         "node_type": "LINUX_DESKTOP",
@@ -450,11 +457,11 @@ def render_terminal_hud(report: Dict[str, Any], hub_status: Tuple[bool, str]):
         print(f"{C_CYAN}║{C_RESET}    {C_RED}🚨 PROMISCUOUS MODE DETECTED ON: {','.join(report['promiscuous_interfaces'])}{C_RESET}{' ' * 16}{C_CYAN}║{C_RESET}")
         
     print(f"{C_CYAN}╠═════════════════════════════════════════════════════════════════════════════════╣{C_RESET}")
-    blocked_count = len(report['firewall_blocked_macs'])
-    fw_str = f"Active iptables MAC Drop Rules: {blocked_count} host(s) quarantined"
+    blocked_count = len(report['host_firewall_input_rules'])
+    fw_str = f"Host INPUT rules (local traffic only): {blocked_count}; LAN isolation: NOT ENFORCED"
     print(f"{C_CYAN}║{C_RESET}  Firewall Posture: {C_WHITE}{fw_str:<58}{C_RESET} {C_CYAN}║{C_RESET}")
     print(f"{C_CYAN}╚═════════════════════════════════════════════════════════════════════════════════╝{C_RESET}")
-    print(f"\n{C_DIM}Interactive Controls:{C_RESET} [L] Lockdown Unauthorized Hosts • [F] Flush Firewall • [S] Immediate Scan • [Q] Exit")
+    print(f"\n{C_DIM}Interactive Controls:{C_RESET} [L] Peer Lockdown: NOT AVAILABLE • [F] Flush Firewall • [S] Immediate Scan • [Q] Exit")
 
 # =============================================================================
 # 8. TKINTER DESKTOP GUI (FALLBACK IF DISPLAY IS PRESENT)
@@ -599,7 +606,8 @@ def collect_full_report() -> Dict[str, Any]:
         "ip_forwarding": ip_fwd,
         "subnet_devices": devices,
         "subnet_device_count": len(devices),
-        "firewall_blocked_macs": list(blocked_macs),
+        "host_firewall_input_rules": list(blocked_macs),
+        "lan_peer_isolation_enforced": False,
         "active_threats_count": rogue_count,
         "security_posture": posture,
         "timestamp": int(time.time() * 1000)
@@ -607,13 +615,13 @@ def collect_full_report() -> Dict[str, Any]:
 
 def main():
     parser = argparse.ArgumentParser(description="Global Opifex WiFi Sentinel: Linux Desktop & Endpoint Defender")
-    parser.add_argument("--hub", default=DEFAULT_HUB_HOST, help="WiFi Sentinel Android Hub IP or Hostname (default: 127.0.0.1)")
+    parser.add_argument("--hub", default=DEFAULT_HUB_HOST, help="WiFi Sentinel HTTPS hub IP or Hostname (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=DEFAULT_HUB_PORT, help="Hub port (default: 8721)")
     parser.add_argument("--gui", action="store_true", help="Force graphical desktop Tkinter UI window")
     parser.add_argument("--cli", action="store_true", help="Run interactive tactical terminal HUD")
     parser.add_argument("--daemon", action="store_true", help="Run headlessly as background systemd daemon service")
     parser.add_argument("--interval", type=int, default=15, help="Scan interval in seconds (default: 15s)")
-    parser.add_argument("--lockdown", action="store_true", help="Immediately lockdown and drop all unwhitelisted LAN peers")
+    parser.add_argument("--lockdown", action="store_true", help="Deprecated: exits safely because host rules cannot isolate LAN peers")
     parser.add_argument("--flush", action="store_true", help="Flush all WiFi Sentinel iptables drop rules and exit")
     parser.add_argument("--json", action="store_true", help="Print single JSON telemetry snapshot and exit")
     args = parser.parse_args()
@@ -624,15 +632,8 @@ def main():
         return 0
 
     if args.lockdown:
-        devices = LinuxSubnetSentry.scan_arp_table()
-        count = 0
-        for dev in devices:
-            if not dev["is_randomized_mac"]:
-                ok, msg = LinuxFirewallEnforcer.block_mac(dev["mac"])
-                if ok:
-                    count += 1
-        print(f"[LOCKDOWN] Enforced iptables drops against {count} unauthorized host(s).")
-        return 0
+        print("[NOT ENFORCED] This endpoint cannot isolate LAN peers. Configure an authenticated router ACL integration.")
+        return 2
 
     if args.json:
         rep = collect_full_report()

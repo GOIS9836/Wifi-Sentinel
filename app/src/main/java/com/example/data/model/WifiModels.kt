@@ -230,7 +230,7 @@ data class BtPerimeterDevice(
         get() = !isQuarantined
 
     val networkAccessStatus: String
-        get() = if (isQuarantined) "Network Access Severed (Quarantined)" else "Active Access Allowed"
+        get() = if (isQuarantined) "Quarantine Policy Recorded (Enforcement Unavailable)" else "Active Access Allowed"
 }
 
 enum class DuplicationViolationType {

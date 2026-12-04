@@ -493,7 +493,7 @@ class WiFiManager(private val context: Context) {
             val isRandom = isLocallyAdministeredMac(mac)
             val isUnauthorized = !isAuth
             val reason = when {
-                isBlocked -> "Access Denied: Device is actively quarantined by Firewall ACL (Network access severed)."
+                isBlocked -> "Quarantine Policy Recorded: Device is flagged for isolation (Router enforcement unavailable)."
                 isAuth -> "Verified authorized host."
                 isRandom -> "Mobile Device Privacy MAC: Locally administered address (Standard Android/iOS privacy feature)."
                 else -> "Potential unauthorized user: MAC address not found in authorized whitelist."

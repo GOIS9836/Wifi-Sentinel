@@ -1123,7 +1123,7 @@ fun AppSecurityCard(
                     if (app.isQuarantined) {
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = if (app.isAutoQuarantined) "⚡ Auto-Quarantined: Socket network access severed" else "🔒 Quarantined: Socket network access dropped",
+                            text = if (app.isAutoQuarantined) "⚡ Auto-Quarantined: Policy recorded (OS enforcement unavailable)" else "🔒 Quarantined: Policy recorded (OS enforcement unavailable)",
                             color = CyberRed,
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace

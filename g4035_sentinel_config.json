@@ -11,17 +11,18 @@
   ],
   "whitelistedMacs": [
     "b4:0f:3b:7f:a3:f0",
-    "d8:88:ce:08:01:69"
+    "d8:88:ce:08:01:69",
+    "2c:3b:70:c9:64:df"
   ],
   "whitelistedEndpoints": [
     {
       "ip": "192.168.1.188",
-      "role": "Wireless Extender / Bridge Link",
+      "role": "Authorized Pergamus Device (Wireless Extender / Bridge Link)",
       "mac": "b4:0f:3b:7f:a3:f0"
     },
     {
       "ip": "192.168.1.169",
-      "role": "Authorized CUBOT KingKong 8 (KK8 / u0_a169) — WiFi Sentinel Sovereign Host",
+      "role": "Authorized CUBOT KingKong 8 (KK8 / u0_a169) \u2014 WiFi Sentinel Sovereign Host",
       "mac": "d8:88:ce:08:01:69",
       "deviceModel": "CUBOT KINGKONG 8",
       "deviceCode": "KINGKONG_8",
@@ -54,17 +55,22 @@
       "termuxUid": "u0_a169",
       "ip": "192.168.1.169",
       "mac": "D8:88:CE:08:01:69",
-      "cellularIfaces": ["ccmni0", "ccmni1", "ccmni2"],
+      "cellularIfaces": [
+        "ccmni0",
+        "ccmni1",
+        "ccmni2"
+      ],
       "potrazBasebandId": "BSC-TR-44751-R",
       "status": "WHITELISTED_SOVEREIGN"
     }
   ],
   "autonomousQuarantinePolicy": {
-    "autoEvictQuarantined": true,
-    "networkDropAction": "DROP_AND_EVICT",
-    "deauthRogueEndpoints": true,
+    "autoEvictQuarantined": false,
+    "networkDropAction": "FLAG_AND_ALERT",
+    "deauthRogueEndpoints": false,
     "purgeFromNetworkCache": true,
-    "enforceArpEviction": true
+    "enforceArpEviction": false,
+    "enforcementStatus": "NOT_ENFORCED_CLIENT_REQUIRES_AUTHENTICATED_ROUTER_ACL"
   },
   "iotSecurityPolicy": {
     "strictZeroToleranceIot": true,
@@ -75,11 +81,31 @@
     "isolateIotSubnetVlan": true,
     "blockIotCloudTelemetry": true,
     "enforceProtocolsBlocked": [
-      {"port": 1883, "protocol": "MQTT", "action": "DROP_AND_LOG"},
-      {"port": 8883, "protocol": "MQTTS", "action": "INSPECT_OR_DROP"},
-      {"port": 502,  "protocol": "MODBUS", "action": "DROP_ALL"},
-      {"port": 1900, "protocol": "SSDP", "action": "BLOCK_MULTICAST"},
-      {"port": 5353, "protocol": "MDNS", "action": "CONTAIN_LOCAL_ONLY"}
+      {
+        "port": 1883,
+        "protocol": "MQTT",
+        "action": "DROP_AND_LOG"
+      },
+      {
+        "port": 8883,
+        "protocol": "MQTTS",
+        "action": "INSPECT_OR_DROP"
+      },
+      {
+        "port": 502,
+        "protocol": "MODBUS",
+        "action": "DROP_ALL"
+      },
+      {
+        "port": 1900,
+        "protocol": "SSDP",
+        "action": "BLOCK_MULTICAST"
+      },
+      {
+        "port": 5353,
+        "protocol": "MDNS",
+        "action": "CONTAIN_LOCAL_ONLY"
+      }
     ],
     "iotSinkholeDomains": [
       "iot.tuya.com",

@@ -1,7 +1,6 @@
 package com.example.data.remote
 
 import android.util.Log
-import com.example.BuildConfig
 import com.example.data.model.AiOptimizationReport
 import com.example.data.model.DiscoveredDevice
 import com.example.data.model.NearbyAccessPoint
@@ -14,31 +13,18 @@ import com.example.data.model.UnethicalThreatType
 import com.example.data.model.WifiConnectionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
+import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeBackend
+import com.google.firebase.ai.ai
 
 class GeminiService {
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(60, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(60, TimeUnit.SECONDS)
-        .build()
-
-    private val apiKey: String
-        get() = try {
-            BuildConfig.GEMINI_API_KEY
-        } catch (e: Exception) {
-            ""
-        }
-
-    private val isApiKeyConfigured: Boolean
-        get() = apiKey.isNotBlank() && apiKey != "MY_GEMINI_API_KEY"
+    private val model by lazy {
+        Firebase.ai(backend = GenerativeBackend.googleAI())
+            .generativeModel("gemini-2.5-flash")
+    }
 
     // Frugal In-Memory Telemetry Cache (Prevents redundant API calls and saves battery & mobile data)
     @Volatile private var cachedReport: AiOptimizationReport? = null
@@ -67,15 +53,6 @@ class GeminiService {
         val existing = cachedReport
         if (existing != null && cachedTelemetryDigest == digest && (startTime - lastReportTimestamp) < CACHE_TTL_MS) {
             return@withContext existing
-        }
-
-        if (!isApiKeyConfigured) {
-            val elapsed = (System.currentTimeMillis() - startTime).coerceAtLeast(1850L)
-            val fallback = generateLocalHeuristicReport(telemetry, devices, accessPoints, unauthorizedCount, rogueApReport, elapsed, 450L)
-            cachedReport = fallback
-            cachedTelemetryDigest = digest
-            lastReportTimestamp = startTime
-            return@withContext fallback
         }
 
         val prompt = """
@@ -127,12 +104,9 @@ class GeminiService {
         telemetry: WifiConnectionState,
         devices: List<DiscoveredDevice>
     ): String = withContext(Dispatchers.IO) {
-        if (!isApiKeyConfigured) {
-            return@withContext "To enable live Gemini AI advisor responses, please configure your GEMINI_API_KEY in the AI Studio Secrets panel.\n\n" +
-                    "Quick Tip for '${userQuestion}': Current Wi-Fi is on Channel ${telemetry.channel} (${telemetry.band}) at ${telemetry.rssi} dBm. " +
-                    if (telemetry.rssi < -70) "Your signal is attenuated. Consider moving closer to your router or switching to 2.4GHz for better wall penetration."
-                    else "Signal strength is solid. If experiencing congestion, try changing to an uncongested channel (1, 6, 11 on 2.4GHz or 36, 48, 149 on 5GHz)."
-        }
+        val localAdvisorFallback = "Quick Tip for '${userQuestion}': Current Wi-Fi is on Channel ${telemetry.channel} (${telemetry.band}) at ${telemetry.rssi} dBm. " +
+            if (telemetry.rssi < -70) "Your signal is attenuated. Consider moving closer to your router or switching to 2.4GHz for better wall penetration."
+            else "Signal strength is solid. If experiencing congestion, try channel 1, 6, or 11 on 2.4GHz, or 36, 48, or 149 on 5GHz."
 
         val unauthorizedCount = devices.count { !it.isAuthorized && !it.isSelf && !it.isGateway }
         val prompt = """
@@ -151,40 +125,20 @@ class GeminiService {
             val raw = callGeminiApi(prompt)
             extractText(raw)
         } catch (e: Exception) {
-            "Unable to reach Gemini AI: ${e.localizedMessage ?: "Unknown error"}. Please check your internet connection."
+            "Gemini AI is unavailable. $localAdvisorFallback"
         }
     }
 
-    private fun callGeminiApi(prompt: String): String {
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=$apiKey"
-        
-        val contentObj = JSONObject().apply {
-            put("parts", JSONArray().apply {
-                put(JSONObject().apply { put("text", prompt) })
-            })
-        }
-
-        val requestJson = JSONObject().apply {
-            put("contents", JSONArray().apply { put(contentObj) })
-            put("generationConfig", JSONObject().apply {
-                put("temperature", 0.4)
-                put("topP", 0.9)
-            })
-        }
-
-        val body = requestJson.toString().toRequestBody("application/json".toMediaType())
-        val request = Request.Builder()
-            .url(url)
-            .post(body)
-            .build()
-
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                val errorBody = response.body?.string() ?: ""
-                throw IllegalStateException("HTTP ${response.code}: $errorBody")
-            }
-            return response.body?.string() ?: ""
-        }
+    private suspend fun callGeminiApi(prompt: String): String {
+        val generatedText = model.generateContent(prompt).text.orEmpty()
+        if (generatedText.isBlank()) throw IllegalStateException("Gemini returned an empty response")
+        return JSONObject().apply {
+            put("candidates", JSONArray().put(
+                JSONObject().put("content", JSONObject().put(
+                    "parts", JSONArray().put(JSONObject().put("text", generatedText))
+                ))
+            ))
+        }.toString()
     }
 
     private fun extractText(jsonStr: String): String {
@@ -326,9 +280,7 @@ class GeminiService {
     ): List<NetworkHardeningRecommendation> = withContext(Dispatchers.IO) {
         if (unknownDevices.isEmpty()) return@withContext emptyList()
 
-        if (!isApiKeyConfigured) {
-            return@withContext generateLocalHeuristicHardening(unknownDevices, telemetry)
-        }
+
 
         val devicesDescription = unknownDevices.joinToString("\n") { dev ->
             "- IP: ${dev.ip}, MAC: ${dev.macAddress}, Vendor: ${dev.vendor}, Hostname: ${dev.hostname}, Confidence: ${dev.confidencePercent}%, Probes: ${dev.corroborationVector}, OpenPorts: ${dev.openPorts.joinToString()}"
@@ -485,17 +437,6 @@ class GeminiService {
         val existing = cachedRiskAssessment
         if (existing != null && cachedRiskDigest == digest && (startTime - lastRiskTimestamp) < CACHE_TTL_MS) {
             return@withContext existing
-        }
-
-        if (!isApiKeyConfigured) {
-            val fallback = generateLocalHeuristicRiskScore(
-                telemetry, devices, unauthorizedCount, quarantinedCount,
-                unethicalCount, gatewaysCount, hasRogueGateway, hasArpSpoofing, rogueApReport
-            )
-            cachedRiskAssessment = fallback
-            cachedRiskDigest = digest
-            lastRiskTimestamp = startTime
-            return@withContext fallback
         }
 
         val prompt = """

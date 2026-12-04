@@ -70,7 +70,7 @@ object ZeroToleranceDuplicationGuard {
                             isBlocked = true,
                             threatLevel = ThreatLevel.UNAUTHORIZED_INTRUDER,
                             confidencePercent = 100,
-                            corroborationVector = "Zero-Tolerance: Rogue Gateway Impersonator Detected • Network Access Severed",
+                            corroborationVector = "Zero-Tolerance: Rogue Gateway Impersonator Detected • Quarantine Policy Recorded",
                             duplicationAlertDetail = "Conflicted with legitimate Gateway ($primaryGatewayIp / $primaryGatewayMac)"
                         )
                     )

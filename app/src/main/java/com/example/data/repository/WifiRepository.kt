@@ -153,7 +153,7 @@ class WifiRepository(
                 isAuthorized = isAuth && !isBlocked,
                 isBlocked = isBlocked,
                 responseTimeMs = if (isBlocked) 0L else dev.responseTimeMs,
-                corroborationVector = if (isBlocked) "Firewall Isolation Active • Zero Network Access" else dev.corroborationVector,
+                corroborationVector = if (isBlocked) "Quarantine Policy Recorded • Enforcement Unavailable" else dev.corroborationVector,
                 customName = customName,
                 threatLevel = when {
                     isBlocked -> ThreatLevel.UNAUTHORIZED_INTRUDER

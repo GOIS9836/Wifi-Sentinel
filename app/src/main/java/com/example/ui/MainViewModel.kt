@@ -271,8 +271,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
 
     val networkAccessEnforcer = NetworkAccessEnforcer(viewModelScope)
     val activeAclRules: StateFlow<List<FirewallAclRule>> = networkAccessEnforcer.activeRules
-    val totalPacketsDropped: StateFlow<Long> = networkAccessEnforcer.totalPacketsDropped
-    val totalBytesBlocked: StateFlow<Long> = networkAccessEnforcer.totalBytesBlocked
+    val totalPacketsDropped: StateFlow<Long> = MutableStateFlow(0L)
+    val totalBytesBlocked: StateFlow<Long> = MutableStateFlow(0L)
 
     // Background Detection Logic & Gemini Hardening States
     private val _backgroundDetectionStatus = MutableStateFlow(
@@ -1554,7 +1554,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
                     isBlocked = newBlocked,
                     isAuthorized = if (newBlocked) false else it.isAuthorized,
                     responseTimeMs = if (newBlocked) 0L else 14L,
-                    corroborationVector = if (newBlocked) "Firewall Isolation Active • Zero Network Access" else "Active Monitored Host"
+                    corroborationVector = if (newBlocked) "Quarantine Policy Recorded • Enforcement Unavailable" else "Active Monitored Host"
                 )
             } else it
         }
@@ -1702,7 +1702,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
                 dev.copy(
                     isBlocked = true,
                     responseTimeMs = 0L,
-                    corroborationVector = "Firewall Isolation Active • Zero Network Access"
+                    corroborationVector = "Quarantine Policy Recorded • Enforcement Unavailable"
                 )
             } else dev
         }
@@ -1959,7 +1959,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
                     repository.setDeviceBlocked(rogueMac, true)
                     repository.recordDuplicationAlert(
                         title = "Zero-Tolerance: Rogue Gateway Duplication Intercepted",
-                        description = "Rogue AP / Impersonator host $rogueMac attempted to claim Gateway IP $gwIp. Immediately isolated with zero network access.",
+                        description = "Rogue AP / Impersonator host $rogueMac attempted to claim Gateway IP $gwIp. Flagged for quarantine (router enforcement unavailable).",
                         ip = gwIp,
                         mac = rogueMac
                     )

@@ -866,7 +866,7 @@ private fun StrictNearbyDistrustBannerCard(
                     )
                     Text(
                         text = if (isStrictDistrustActive) {
-                            "Private/randomized MACs, nearby AP BSSIDs ($isolatedApCount), LAN hosts ($blockedLanCount) & BLE ($quarantinedBleCount) isolated"
+                            "Untrusted nearby devices flagged; network isolation requires router-side enforcement."
                         } else {
                             "Enable to distrust & block all unwhitelisted nearby devices"
                         },
@@ -1381,7 +1381,7 @@ private fun DeviceCard(
                 }
             }
 
-            // Prominent Zero Network Access Banner for Blocked Devices
+            // Prominent Quarantine Policy Banner for Blocked Devices
             if (device.isBlocked || !device.hasNetworkAccess) {
                 Box(
                     modifier = Modifier
@@ -1397,20 +1397,20 @@ private fun DeviceCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Block,
-                            contentDescription = "Zero Network Access",
+                            contentDescription = "Quarantine Policy Recorded",
                             tint = CyberRed,
                             modifier = Modifier.size(14.dp)
                         )
                         Column {
                             Text(
-                                text = "ZERO NETWORK ACCESS ENFORCED",
+                                text = "DEVICE FLAGGED • ACCESS NOT BLOCKED",
                                 color = CyberRed,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontFamily = FontFamily.Monospace
                             )
                             Text(
-                                text = "Kernel firewall drop rule active. Ingress/egress ARP, IP & ICMP traffic dropped.",
+                                text = "This app cannot apply router firewall rules. The device may still have network access.",
                                 color = TextSecondary,
                                 fontSize = 9.sp
                             )
@@ -1880,7 +1880,7 @@ private fun ZeroToleranceIntruderAndFpCard(
                 }
             }
 
-            // Firewall ACL Network Access Severed Banner
+            // Quarantine Policy Recorded Banner
             if (blockedCount > 0) {
                 Box(
                     modifier = Modifier
@@ -1910,14 +1910,14 @@ private fun ZeroToleranceIntruderAndFpCard(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "FIREWALL ACL ACTIVE • NETWORK ACCESS RESTRICTED",
+                                text = "QUARANTINE POLICY RECORDED • NOT ENFORCED",
                                 color = CyberRed,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontFamily = FontFamily.Monospace
                             )
                             Text(
-                                text = "$blockedCount quarantined devices have 0 network access • $packetsDropped dropped pkts (${bytesBlocked / 1024} KB blocked)",
+                                text = "$blockedCount device(s) flagged. Router enforcement is unavailable; traffic may still pass.",
                                 color = TextSecondary,
                                 fontSize = 9.5.sp
                             )
@@ -2658,7 +2658,7 @@ private fun BtDeviceItemRow(
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
-                            text = "NETWORK ACCESS SEVERED • ACL ISOLATION ENFORCED",
+                            text = "QUARANTINE POLICY RECORDED • ENFORCEMENT UNAVAILABLE",
                             color = CyberRed,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,

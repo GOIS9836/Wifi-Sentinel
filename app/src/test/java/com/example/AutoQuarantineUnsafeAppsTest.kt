@@ -120,7 +120,8 @@ class AutoQuarantineUnsafeAppsTest {
         assertNotNull(rule)
         assertEquals(AclAction.DROP, rule.action)
         assertTrue("Rule ID must have APP_DROP_ prefix", rule.id.startsWith("APP_DROP_"))
-        assertTrue("iptables rule must drop socket stack for app", rule.iptablesCommand.contains("-j DROP"))
+        assertEquals("App quarantine is a policy record only", com.example.service.EnforcementStatus.UNAVAILABLE, rule.enforcementStatus)
+        assertTrue("No synthetic firewall command is emitted", rule.iptablesCommand.isEmpty())
 
         // Active rules should include this app drop rule
         val activeRules = enforcer.activeRules.value

@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Preserve Moshi reflection metadata for Kotlin data models serialized at runtime.
+-keepattributes *Annotation*, Signature
+-keep class com.example.data.model.** { *; }
+-keep class com.example.data.remote.** { *; }

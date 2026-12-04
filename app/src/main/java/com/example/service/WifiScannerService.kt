@@ -211,7 +211,7 @@ class WifiScannerService(private val context: Context) {
                     threatLevel = if (isAuth) ThreatLevel.SAFE else ThreatLevel.UNAUTHORIZED_INTRUDER,
                     isRandomizedMac = isRandom,
                     confidencePercent = if (isAuth) 99 else if (isRogueIot) 100 else if (isRandom) 76 else 99,
-                    corroborationVector = if (isBlocked) "Firewall Isolation Active • Zero Network Access" else if (isAuth) "Trusted Baseline" else if (isRogueIot) iotProfile.potrazComplianceAdvisory else if (isRandom) "Private MAC / Active ARP" else "Dual-Probe Corroborated"
+                    corroborationVector = if (isBlocked) "Quarantine Policy Recorded • Enforcement Unavailable" else if (isAuth) "Trusted Baseline" else if (isRogueIot) iotProfile.potrazComplianceAdvisory else if (isRandom) "Private MAC / Active ARP" else "Dual-Probe Corroborated"
                 )
             )
         }
@@ -237,7 +237,7 @@ class WifiScannerService(private val context: Context) {
                         threatLevel = if (isAuth) ThreatLevel.SAFE else ThreatLevel.UNAUTHORIZED_INTRUDER,
                         isRandomizedMac = isRandom,
                         confidencePercent = if (isAuth) 99 else if (isRogueIot) 100 else if (isRandom) 78 else 99,
-                        corroborationVector = if (isBlocked) "Firewall Isolation Active • Zero Network Access" else if (isAuth) "Trusted Baseline" else if (isRogueIot) iotProfile.potrazComplianceAdvisory else "ARP Cache Match"
+                        corroborationVector = if (isBlocked) "Quarantine Policy Recorded • Enforcement Unavailable" else if (isAuth) "Trusted Baseline" else if (isRogueIot) iotProfile.potrazComplianceAdvisory else "ARP Cache Match"
                     )
                 )
             }

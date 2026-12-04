@@ -853,7 +853,7 @@ class SentinelTestBattery:
             assert "com.lbe.parallel.intl" in virtual_containers
             assert "com.gbwhatsapp" in modded_clones
             assert "com.whatsapp.w4b" not in modded_clones
-        self.execute_test(c, "detectsClonedAppsAndVirtualContainers_protectsKingKong9", t4)
+        self.execute_test(c, "detectsClonedAppsAndVirtualContainers_protectsKingKong8", t4)
 
         def t5():
             watched_hex = {"15B3": 5555, "115C": 4444, "0539": 1337, "7A69": 31337}
@@ -866,7 +866,7 @@ class SentinelTestBattery:
                     if port_hex in watched_hex:
                         detected.append(watched_hex[port_hex])
             assert detected == [5555]
-        self.execute_test(c, "detectsWirelessAdbAndRogueListeners_protectsKingKong9", t5)
+        self.execute_test(c, "detectsWirelessAdbAndRogueListeners_protectsKingKong8", t5)
 
     # --- SUITE 6: Formal Mathematical Idempotency Invariant ---
     def run_idempotency_audit_suite(self):

@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Opifex AI Models Gallery — Node Pergamus</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #131a26;
+      --surface-hover: #1a2333;
+      --border: #253248;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.15);
+      --green: #34d399;
+      --amber: #fbbf24;
+      --purple: #a78bfa;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at top right, #111c2e 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 2rem 1.25rem 4rem;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .badge-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .sys-badge {
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      background: var(--accent-glow);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    h1 {
+      font-size: clamp(1.75rem, 3vw, 2.5rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      max-width: 680px;
+      font-size: 0.98rem;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1.75rem;
+    }
+
+    .search-box {
+      flex: 1 1 260px;
+      max-width: 380px;
+      position: relative;
+    }
+
+    .search-box input {
+      width: 100%;
+      padding: 0.65rem 1rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .search-box input:focus {
+      border-color: var(--accent);
+    }
+
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .filter-btn {
+      padding: 0.5rem 0.9rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .filter-btn:hover {
+      color: var(--text);
+      border-color: #3a4c6b;
+    }
+
+    .filter-btn.active {
+      background: var(--accent-glow);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 1.25rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.35rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+      transition: transform 0.2s, border-color 0.2s, background 0.2s;
+    }
+
+    .card:hover {
+      transform: translateY(-2px);
+      border-color: #3b5073;
+      background: var(--surface-hover);
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.75rem;
+    }
+
+    .model-name {
+      font-size: 1.15rem;
+      font-weight: 650;
+    }
+
+    .model-role {
+      font-size: 0.82rem;
+      color: var(--accent);
+      font-weight: 500;
+      margin-top: 0.15rem;
+    }
+
+    .status {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .status.cloud {
+      background: rgba(52, 211, 153, 0.12);
+      color: var(--green);
+      border: 1px solid rgba(52, 211, 153, 0.3);
+    }
+
+    .status.local {
+      background: rgba(167, 139, 250, 0.12);
+      color: var(--purple);
+      border: 1px solid rgba(167, 139, 250, 0.3);
+    }
+
+    .desc {
+      font-size: 0.9rem;
+      color: var(--muted);
+      flex-grow: 1;
+    }
+
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .tag {
+      font-size: 0.75rem;
+      padding: 0.2rem 0.55rem;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+    }
+
+    .card-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .copy-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.3rem 0.65rem;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .copy-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .empty-state {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 3rem 1rem;
+      color: var(--muted);
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="badge-row">
+        <span class="sys-badge">Global Opifex</span>
+        <span class="sys-badge">Node Pergamus-KK8</span>
+      </div>
+      <h1>Opifex AI Models Gallery</h1>
+      <p class="subtitle">
+        Curated directory of AI models powering SecOps, code analysis, autonomous workflows, and edge intelligence across the Opifex ecosystem.
+      </p>
+    </header>
+
+    <div class="controls">
+      <div class="search-box">
+        <input type="text" id="searchInput" placeholder="Search models, roles, or capabilities..." />
+      </div>
+      <div class="filters" id="filterButtons">
+        <button class="filter-btn active" data-category="all">All</button>
+        <button class="filter-btn" data-category="reasoning">Reasoning</button>
+        <button class="filter-btn" data-category="secops">Code &amp; SecOps</button>
+        <button class="filter-btn" data-category="multimodal">Multimodal</button>
+        <button class="filter-btn" data-category="local">Local / Edge</button>
+      </div>
+    </div>
+
+    <div class="grid" id="modelGrid"></div>
+  </div>
+
+  <script>
+    const models = [
+      {
+        id: "gemini-2.5-pro",
+        name: "Gemini 2.5 Pro",
+        role: "Deep Reasoning & Architecture",
+        category: "reasoning",
+        status: "cloud",
+        description: "High-capacity reasoning model for complex multi-file refactoring, SecOps audits, and architectural planning.",
+        tags: ["Long Context", "Planning", "SecOps"]
+      },
+      {
+        id: "gemini-2.5-flash",
+        name: "Gemini 2.5 Flash",
+        role: "Fast Execution & Triage",
+        category: "secops",
+        status: "cloud",
+        description: "Low-latency model ideal for rapid log inspection, unit test generation, and interactive terminal workflows.",
+        tags: ["Low Latency", "Code", "Tool Use"]
+      },
+      {
+        id: "gemini-2.5-flash-lite",
+        name: "Gemini 2.5 Flash-Lite",
+        role: "High-Volume Classification",
+        category: "secops",
+        status: "cloud",
+        description: "Lightweight model suited for bulk APK signature triage, alert filtering, and high-throughput checks.",
+        tags: ["Lightweight", "Triage", "Batch"]
+      },
+      {
+        id: "opifex-vision-guard",
+        name: "Opifex Vision Guard",
+        role: "Multimodal & UI Inspection",
+        category: "multimodal",
+        status: "cloud",
+        description: "Analyzes screenshots, network diagrams, and mobile UI states for visual anomalies and compliance.",
+        tags: ["Vision", "UI Audit", "Diagrams"]
+      },
+      {
+        id: "pergamos-edge-7b",
+        name: "Pergamus Edge 7B",
+        role: "Offline Field Sentinel",
+        category: "local",
+        status: "local",
+        description: "On-device quantized model for CUBOT KingKong 8 (KK8) offline packet & rogue listener analysis.",
+        tags: ["Offline", "KK8", "Privacy"]
+      },
+      {
+        id: "dpo-compliance-auditor",
+        name: "DPO Compliance Auditor",
+        role: "Statutory & CDPA Review",
+        category: "reasoning",
+        status: "cloud",
+        description: "Specialized policy reasoning for Zimbabwe CDPA (Chapter 12:07) and POTRAZ security posture checks.",
+        tags: ["CDPA 12:07", "POTRAZ", "Governance"]
+      }
+    ];
+
+    const grid = document.getElementById("modelGrid");
+    const searchInput = document.getElementById("searchInput");
+    const filterButtons = document.getElementById("filterButtons");
+
+    let activeCategory = "all";
+
+    function renderModels() {
+      const query = searchInput.value.trim().toLowerCase();
+      const filtered = models.filter((m) => {
+        const matchesCategory = activeCategory === "all" || m.category === activeCategory;
+        const matchesQuery =
+          !query ||
+          m.name.toLowerCase().includes(query) ||
+          m.role.toLowerCase().includes(query) ||
+          m.description.toLowerCase().includes(query) ||
+          m.tags.some((t) => t.toLowerCase().includes(query));
+        return matchesCategory && matchesQuery;
+      });
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="empty-state">No AI models match your current filter.</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered
+        .map(
+          (m) => `
+          <article class="card">
+            <div class="card-top">
+              <div>
+                <div class="model-name">${m.name}</div>
+                <div class="model-role">${m.role}</div>
+              </div>
+              <span class="status ${m.status}">${m.status === "cloud" ? "Cloud" : "Local Edge"}</span>
+            </div>
+            <p class="desc">${m.description}</p>
+            <div class="tags">
+              ${m.tags.map((t) => `<span class="tag">${t}</span>`).join("")}
+            </div>
+            <div class="card-footer">
+              <code>${m.id}</code>
+              <button class="copy-btn" onclick="copyId('${m.id}', this)">Copy ID</button>
+            </div>
+          </article>
+        `
+        )
+        .join("");
+    }
+
+    function copyId(id, btn) {
+      navigator.clipboard?.writeText(id);
+      const prev = btn.textContent;
+      btn.textContent = "Copied!";
+      setTimeout(() => {
+        btn.textContent = prev;
+      }, 1200);
+    }
+
+    filterButtons.addEventListener("click", (e) => {
+      if (!e.target.classList.contains("filter-btn")) return;
+      document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
+      e.target.classList.add("active");
+      activeCategory = e.target.dataset.category;
+      renderModels();
+    });
+
+    searchInput.addEventListener("input", renderModels);
+
+    renderModels();
+  </script>
+</body>
+</html>

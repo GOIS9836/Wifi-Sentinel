@@ -1,14 +1,8 @@
 package com.example.service
 
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -17,6 +11,37 @@ import java.util.concurrent.ConcurrentHashMap
 enum class AclAction {
     DROP,
     REJECT
+}
+
+/**
+ * Precise status of network enforcement for a policy or ACL rule.
+ *
+ * - [NOT_REQUESTED]: No enforcement action was requested.
+ * - [REQUESTED]: An enforcement provider received the request.
+ * - [ENFORCED]: The provider reports that it applied the restriction.
+ * - [VERIFIED]: Independent verification confirms the restriction.
+ * - [FAILED]: The enforcement attempt failed.
+ * - [UNAVAILABLE]: No compatible enforcement mechanism exists.
+ * - [SIMULATED]: A demonstration or test operation was performed.
+ */
+enum class EnforcementStatus {
+    NOT_REQUESTED,
+    REQUESTED,
+    ENFORCED,
+    VERIFIED,
+    FAILED,
+    UNAVAILABLE,
+    SIMULATED;
+
+    fun displayLabel(): String = when (this) {
+        NOT_REQUESTED -> "Not Requested"
+        REQUESTED -> "Enforcement Requested"
+        ENFORCED -> "Enforced"
+        VERIFIED -> "Verified Enforced"
+        FAILED -> "Enforcement Failed"
+        UNAVAILABLE -> "Policy Recorded (Enforcement Unavailable)"
+        SIMULATED -> "Simulated"
+    }
 }
 
 /**
@@ -34,6 +59,7 @@ data class FirewallAclRule(
     val description: String,
     val packetsDropped: Long = 0L,
     val bytesBlocked: Long = 0L,
+    val enforcementStatus: EnforcementStatus = EnforcementStatus.NOT_REQUESTED,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -50,53 +76,36 @@ data class PacketTransmissionResult(
 )
 
 /**
- * Service responsible for enforcing zero-network-access policies for blocked and quarantined devices.
- * Maintains the kernel/router firewall Access Control List (ACL) and actively drops all inbound,
- * outbound, and subnet forwarding packets originating from quarantined hosts.
+ * Records local policy decisions only. An Android app cannot install router or kernel firewall
+ * rules for other Wi-Fi clients without privileged system/root access. Status is intentionally
+ * reported as not enforced; use an authenticated router integration to apply network ACLs.
  */
-class NetworkAccessEnforcer(
-    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default)
-) {
+class NetworkAccessEnforcer {
     private val _activeRules = MutableStateFlow<List<FirewallAclRule>>(emptyList())
     val activeRules: StateFlow<List<FirewallAclRule>> = _activeRules.asStateFlow()
 
-    private val _totalPacketsDropped = MutableStateFlow(0L)
-    val totalPacketsDropped: StateFlow<Long> = _totalPacketsDropped.asStateFlow()
-
-    private val _totalBytesBlocked = MutableStateFlow(0L)
-    val totalBytesBlocked: StateFlow<Long> = _totalBytesBlocked.asStateFlow()
-
     // Thread-safe map of blocked MAC (uppercase) -> Rule
     private val blockedMacsMap = ConcurrentHashMap<String, FirewallAclRule>()
-    private var simulationTickerJob: Job? = null
-
-    init {
-        startDroppedPacketsTicker()
-    }
 
     /**
      * Checks whether a device identified by [mac] or [ip] is allowed network access.
      * Returns `false` if the device is blocked or quarantined.
      */
     fun isNetworkAccessAllowed(mac: String, ip: String = ""): Boolean {
-        val normalizedMac = mac.uppercase().trim()
-        if (blockedMacsMap.containsKey(normalizedMac)) {
-            return false
-        }
-        val matchByIp = _activeRules.value.any { it.targetIp.isNotBlank() && it.targetIp == ip }
-        return !matchByIp
+        // This is a policy classification only; it cannot determine actual network reachability.
+        return !blockedMacsMap.containsKey(mac.uppercase().trim()) &&
+            _activeRules.value.none { it.targetIp.isNotBlank() && it.targetIp == ip }
     }
 
     /**
-     * Actively blocks and severs network access for a device by MAC and IP address.
-     * Generates concrete iptables and arptables drop rules.
+     * Records a local quarantine decision. This does not change network traffic.
      */
     fun blockDeviceNetworkAccess(mac: String, ip: String = "", vendor: String = "Host") {
         val normalizedMac = mac.uppercase().trim()
         val ruleId = "ACL_DROP_${normalizedMac.replace(":", "")}"
 
-        val iptablesCmd = "iptables -I FORWARD 1 -m mac --mac-source $normalizedMac -j DROP"
-        val arptablesCmd = "arptables -I FORWARD 1 --source-mac $normalizedMac -j DROP"
+        val iptablesCmd = ""
+        val arptablesCmd = ""
 
         val rule = FirewallAclRule(
             id = ruleId,
@@ -106,9 +115,8 @@ class NetworkAccessEnforcer(
             chain = "FORWARD",
             iptablesCommand = iptablesCmd,
             arptablesCommand = arptablesCmd,
-            description = "Isolation ACL: Network access severed for $vendor ($normalizedMac / $ip)",
-            packetsDropped = (14..68).random().toLong(),
-            bytesBlocked = (1024..8192).random().toLong()
+            description = "Quarantine recorded for $vendor ($normalizedMac / $ip); router enforcement unavailable",
+            enforcementStatus = EnforcementStatus.UNAVAILABLE
         )
 
         blockedMacsMap[normalizedMac] = rule
@@ -116,18 +124,14 @@ class NetworkAccessEnforcer(
     }
 
     /**
-     * Completely severs, deauthenticates, and evicts a quarantined device from the network.
-     * Generates concrete DROP commands across INPUT, FORWARD, and OUTPUT chains,
-     * emits ARP deauthentication, and flushes kernel ARP routing tables for the host.
+     * Records a quarantine decision. No deauthentication, ARP eviction, or network ACL is applied.
      */
     fun severAndEvictFromNetwork(mac: String, ip: String = "", vendor: String = "Quarantined Host"): FirewallAclRule {
         val normalizedMac = mac.uppercase().trim()
         val ruleId = "EVICT_DROP_${normalizedMac.replace(":", "")}"
 
-        val iptablesCmd = "iptables -I FORWARD 1 -m mac --mac-source $normalizedMac -j DROP && " +
-                "iptables -I INPUT 1 -m mac --mac-source $normalizedMac -j DROP"
-        val arptablesCmd = "arptables -I FORWARD 1 --source-mac $normalizedMac -j DROP && " +
-                (if (ip.isNotBlank()) "ip neigh del $ip dev wlan0" else "arp -d $normalizedMac")
+        val iptablesCmd = ""
+        val arptablesCmd = ""
 
         val rule = FirewallAclRule(
             id = ruleId,
@@ -137,14 +141,11 @@ class NetworkAccessEnforcer(
             chain = "FORWARD/INPUT/ARP",
             iptablesCommand = iptablesCmd,
             arptablesCommand = arptablesCmd,
-            description = "Permanent Autonomous Eviction: Device severed from network ($vendor / $normalizedMac / $ip)",
-            packetsDropped = (25..120).random().toLong(),
-            bytesBlocked = (2048..16384).random().toLong()
+            description = "Quarantine recorded for $vendor ($normalizedMac / $ip); router enforcement unavailable",
+            enforcementStatus = EnforcementStatus.UNAVAILABLE
         )
 
         blockedMacsMap[normalizedMac] = rule
-        _totalPacketsDropped.value += rule.packetsDropped
-        _totalBytesBlocked.value += rule.bytesBlocked
         updateRulesFlow()
         return rule
     }
@@ -172,14 +173,13 @@ class NetworkAccessEnforcer(
     }
 
     /**
-     * Completely severs socket and network access for an unsafe/quarantined application.
-     * Generates concrete DROP commands on OUTPUT and INPUT firewall chains for the app's package/UID.
+     * Records an app quarantine decision. Per-app firewall enforcement needs privileged access.
      */
     fun quarantineAppNetworkAccess(packageName: String, appName: String = packageName, uid: Int = -1): FirewallAclRule {
         val targetKey = "APP_PKG:${packageName.lowercase().trim()}"
         val ruleId = "APP_DROP_${packageName.replace(".", "_")}"
         val uidStr = if (uid > 0) uid.toString() else "pkg:$packageName"
-        val iptablesCmd = "iptables -I OUTPUT 1 -m owner --uid-owner $uidStr -j DROP && iptables -I INPUT 1 -m owner --uid-owner $uidStr -j DROP"
+        val iptablesCmd = ""
 
         val rule = FirewallAclRule(
             id = ruleId,
@@ -188,15 +188,12 @@ class NetworkAccessEnforcer(
             action = AclAction.DROP,
             chain = "OUTPUT/INPUT (App Sandbox)",
             iptablesCommand = iptablesCmd,
-            arptablesCommand = "# App UID $uidStr socket isolated from network stack",
-            description = "Auto-Quarantine: Network access severed for unsafe app $appName ($packageName)",
-            packetsDropped = (10..55).random().toLong(),
-            bytesBlocked = (1024..4096).random().toLong()
+            arptablesCommand = "",
+            description = "Quarantine recorded for unsafe app $appName ($packageName); OS enforcement unavailable",
+            enforcementStatus = EnforcementStatus.UNAVAILABLE
         )
 
         blockedMacsMap[targetKey] = rule
-        _totalPacketsDropped.value += rule.packetsDropped
-        _totalBytesBlocked.value += rule.bytesBlocked
         updateRulesFlow()
         return rule
     }
@@ -252,15 +249,13 @@ class NetworkAccessEnforcer(
         val normalizedMac = sourceMac.uppercase().trim()
         val rule = blockedMacsMap[normalizedMac]
         return if (rule != null) {
-            _totalPacketsDropped.value += 1
-            _totalBytesBlocked.value += 64
             PacketTransmissionResult(
                 sourceMac = sourceMac,
                 sourceIp = sourceIp,
                 destination = destination,
                 isPermitted = false,
                 matchedRule = rule,
-                reason = "Access Denied: Device is in quarantine / blocked list. Network access revoked."
+                reason = "Policy flagged this device; network enforcement is unavailable and traffic may pass."
             )
         } else {
             PacketTransmissionResult(
@@ -269,7 +264,7 @@ class NetworkAccessEnforcer(
                 destination = destination,
                 isPermitted = true,
                 matchedRule = null,
-                reason = "Packet Forwarded: Device authorized."
+                reason = "No quarantine policy matched. Actual network reachability was not tested."
             )
         }
     }
@@ -284,25 +279,6 @@ class NetworkAccessEnforcer(
     private fun updateRulesFlow() {
         val list = blockedMacsMap.values.toList()
         _activeRules.value = list
-        val packets = list.sumOf { it.packetsDropped }
-        val bytes = list.sumOf { it.bytesBlocked }
-        _totalPacketsDropped.value = packets
-        _totalBytesBlocked.value = bytes
     }
 
-    private fun startDroppedPacketsTicker() {
-        simulationTickerJob?.cancel()
-        simulationTickerJob = scope.launch {
-            while (isActive) {
-                delay(3000)
-                if (blockedMacsMap.isNotEmpty()) {
-                    // Simulate dropped probe and broadcast attempts from quarantined devices
-                    val addPackets = blockedMacsMap.size * (1..3).random().toLong()
-                    val addBytes = addPackets * 84L
-                    _totalPacketsDropped.value += addPackets
-                    _totalBytesBlocked.value += addBytes
-                }
-            }
-        }
-    }
 }

@@ -334,7 +334,7 @@ object AntivirusScannerEngine {
                 reasons.add("Application built with debuggable flag enabled (increased vulnerability)")
             }
 
-            // 11. Virtual Container & Modded Clone Detection (KingKong 9 / Nodes-Pergamus Guard)
+            // 11. Virtual Container & Modded Clone Detection (KingKong 8 / Nodes-Pergamus Guard)
             val pkgLower = pkg.packageName.lowercase()
             if (pkgLower in VIRTUAL_CONTAINER_PACKAGES) {
                 riskScore += 65
@@ -580,7 +580,7 @@ object AntivirusScannerEngine {
             recommendations.add("Revoke unverified Device Administrator access in Android Security Settings to prevent persistence and uninstall lockout.")
         }
 
-        // 7. Wireless ADB Port 5555 & Backdoor Socket Sentry (KingKong 9 / Nodes-Pergamus Guard)
+        // 7. Wireless ADB Port 5555 & Backdoor Socket Sentry (KingKong 8 / Nodes-Pergamus Guard)
         val roguePorts = checkRogueLocalListeners()
         if (roguePorts.isNotEmpty()) {
             securityScore -= 35

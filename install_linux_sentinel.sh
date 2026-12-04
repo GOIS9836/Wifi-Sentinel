@@ -35,18 +35,19 @@ fi
 SCRIPT_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/wifi_sentinel_desktop.py"
 
 if [ ! -f "$SCRIPT_PATH" ]; then
-    echo -e "${C_YELLOW}[*] Downloading wifi_sentinel_desktop.py from local hub http://${HUB_HOST}:${HUB_PORT}...${C_RESET}"
-    curl -sSL "http://${HUB_HOST}:${HUB_PORT}/agent/wifi_sentinel_desktop.py" -o /tmp/wifi_sentinel_desktop.py
-    SCRIPT_PATH="/tmp/wifi_sentinel_desktop.py"
+    echo -e "${C_RED}[!] Refusing to download executable code. HTTPS plus a verified SHA-256 signature is required.${C_RESET}"
+    exit 1
 fi
 
 cp "$SCRIPT_PATH" "$INSTALL_DIR/wifi-sentinel"
-chmod +x "$INSTALL_DIR/wifi-sentinel"
+chmod 0755 "$INSTALL_DIR/wifi-sentinel"
+chown root:root "$INSTALL_DIR/wifi-sentinel" 2>/dev/null || true
 
 echo -e "${C_GREEN}[✓] WiFi Sentinel installed to $INSTALL_DIR/wifi-sentinel${C_RESET}"
 
 # If root, offer systemd service
 if [ "$EUID" -eq 0 ] && command -v systemctl &> /dev/null; then
+    id -u wifi-sentinel >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin wifi-sentinel
     cat <<EOF > /etc/systemd/system/wifi-sentinel.service
 [Unit]
 Description=Global Opifex WiFi Sentinel Linux Endpoint Defender
@@ -54,10 +55,23 @@ After=network.target network-online.target
 
 [Service]
 Type=simple
-User=root
+User=wifi-sentinel
+Group=wifi-sentinel
 ExecStart=$INSTALL_DIR/wifi-sentinel --daemon --hub $HUB_HOST --port $HUB_PORT
-Restart=always
+Restart=on-failure
 RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+CapabilityBoundingSet=
+AmbientCapabilities=
 
 [Install]
 WantedBy=multi-user.target
