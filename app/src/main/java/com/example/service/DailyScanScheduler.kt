@@ -286,9 +286,9 @@ object DailyScanScheduler {
         // 4. Update and persist settings with last run metadata
         val summaryText = buildString {
             if (settings.scanAntivirus) {
-                append("$totalScannedApps apps audited ($threatsFound threats)")
+                append("$totalScannedApps apps audited ($threatsFound potential risks)")
                 if (settings.autoQuarantineUnsafeApps && quarantinedAppsCount > 0) {
-                    append(" • $quarantinedAppsCount auto-quarantined")
+                    append(" • $quarantinedAppsCount local quarantine policy record(s)")
                 }
             }
             if (settings.scanJunkCleaner) {

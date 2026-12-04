@@ -313,34 +313,34 @@ object SecurityNotificationDispatcher {
 
         val title = if (hasThreats) {
             if (quarantinedAppsCount > 0) {
-                "⚠️ Daily Scan: $quarantinedAppsCount Unsafe Apps Auto-Quarantined"
+                "⚠️ Daily Scan: $quarantinedAppsCount Unsafe Apps Policy Recorded"
             } else {
-                "⚠️ Daily Scan: $threatsFound Potential Threats Identified"
+                "⚠️ Daily Scan: $threatsFound Potential Risks Identified"
             }
         } else {
-            "🛡️ Daily Sentinel Scan Complete: All Clean"
+            "🛡️ Daily Sentinel Scan Complete: No Known Risks"
         }
 
         val shortContent = if (hasThreats) {
             if (quarantinedAppsCount > 0) {
-                "$scannedAppsCount audited • $quarantinedAppsCount unsafe app(s) quarantined & network severed."
+                "$scannedAppsCount audited • $quarantinedAppsCount local quarantine policy record(s); OS network enforcement unavailable."
             } else {
-                "$scannedAppsCount packages audited. $threatsFound risk(s) flagged • $junkFormatted junk identified."
+                "$scannedAppsCount packages audited. $threatsFound potential risk(s) flagged • $junkFormatted junk identified."
             }
         } else {
-            "$scannedAppsCount packages audited safely • $junkFormatted ${if (autoCleaned) "junk auto-cleaned" else "junk found"}."
+            "$scannedAppsCount packages audited; no known risks identified by local heuristics • $junkFormatted ${if (autoCleaned) "junk auto-cleaned" else "junk found"}."
         }
 
         val bigText = StringBuilder().apply {
             append("Automated Daily Device Scan Summary:\n")
             append("• Applications Audited: $scannedAppsCount installed packages\n")
             if (hasThreats) {
-                append("• Threat Status: $threatsFound potential risk items detected!\n")
+                append("• Risk Status: $threatsFound potential risk item(s) detected\n")
                 if (quarantinedAppsCount > 0) {
-                    append("• Auto-Quarantine: $quarantinedAppsCount unsafe application(s) autonomously isolated from network\n")
+                    append("• Quarantine Policy: $quarantinedAppsCount local record(s); OS network enforcement unavailable\n")
                 }
             } else {
-                append("• Threat Status: All applications verified clean & safe\n")
+                append("• Risk Status: No known risks identified by local heuristics\n")
             }
             append("• Storage & Cache: $junkFormatted ${if (autoCleaned) "automatically freed & optimized" else "available to clean"}\n")
             append("Tap to open Sentinel Cleaner & inspect device health.")

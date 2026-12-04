@@ -770,7 +770,7 @@ fun AutoQuarantineAppsControlCard(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = if (isAutoQuarantineEnabled)
-                                "Autonomous Policy: Automatically isolates threats & drops socket network traffic"
+                                "Local policy: Records unsafe apps; OS-level network enforcement is unavailable"
                             else
                                 "Disabled: Threats require manual review and quarantine",
                             color = TextSecondary,
@@ -821,7 +821,7 @@ fun AutoQuarantineAppsControlCard(
             } else if (quarantinedCount > 0) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "🛡️ $quarantinedCount application(s) currently isolated under quarantine policy.",
+                    text = "🛡️ $quarantinedCount application(s) covered by local quarantine policy; OS-level network enforcement unavailable.",
                     color = CyberCyan,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace
@@ -2486,7 +2486,7 @@ fun DailyScanScheduleContent(
                 // Item 4: Auto-Quarantine Unsafe Applications
                 DailyScanScopeRow(
                     title = "Auto-Quarantine Unsafe Applications",
-                    description = "Autonomously isolates critical and high-risk applications and severs socket network privileges.",
+                    description = "Records a local quarantine policy for critical and high-risk applications. OS-level network enforcement requires supported privileged access.",
                     icon = Icons.Default.Warning,
                     iconColor = CyberRed,
                     isChecked = schedule.autoQuarantineUnsafeApps,
