@@ -269,7 +269,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
     private val _activeGatewayAlert = MutableStateFlow<GatewayTransitionEvent?>(null)
     val activeGatewayAlert: StateFlow<GatewayTransitionEvent?> = _activeGatewayAlert.asStateFlow()
 
-    val networkAccessEnforcer = NetworkAccessEnforcer(viewModelScope)
+    val networkAccessEnforcer = NetworkAccessEnforcer()
     val activeAclRules: StateFlow<List<FirewallAclRule>> = networkAccessEnforcer.activeRules
     val totalPacketsDropped: StateFlow<Long> = MutableStateFlow(0L)
     val totalBytesBlocked: StateFlow<Long> = MutableStateFlow(0L)
