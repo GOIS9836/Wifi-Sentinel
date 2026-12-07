@@ -1,10 +1,10 @@
-#!/data/data/com.termux/files/usr/bin/bash
+#!/usr/bin/env bash
 # ==============================================================================
 # GLOBAL OPIFEX HUB-SIEM • PUSH & TRIGGER APK BUILD PIPELINE (NODES-PERGAMUS)
 # ==============================================================================
 set -euo pipefail
 
-REPO_DIR="/data/data/com.termux/files/home/Wifi-Sentinel"
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$REPO_DIR"
 
 echo "╔═════════════════════════════════════════════════════════════════════════════╗"

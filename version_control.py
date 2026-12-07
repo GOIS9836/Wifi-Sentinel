@@ -17,7 +17,7 @@ import argparse
 import subprocess
 from pathlib import Path
 
-REPO_DIR = Path("/data/data/com.termux/files/home/Wifi-Sentinel")
+REPO_DIR = Path(os.environ.get("WIFI_SENTINEL_DIR", Path(__file__).resolve().parent))
 GRADLE_FILE = REPO_DIR / "app" / "build.gradle.kts"
 METADATA_FILE = REPO_DIR / "metadata.json"
 PUSH_SCRIPT = REPO_DIR / "push_and_build.sh"
