@@ -143,6 +143,7 @@ fun SecurityDashboardScreen(
     val gatewayDiagnostics by viewModel.gatewayDiagnostics.collectAsStateWithLifecycle()
     val isDiagnosingGateway by viewModel.isDiagnosingGateway.collectAsStateWithLifecycle()
     val simGuardState by viewModel.simGuardState.collectAsStateWithLifecycle()
+    val antiFraudSummary by viewModel.antiFraudSummary.collectAsStateWithLifecycle()
 
     var showAddGatewayDialog by remember { mutableStateOf(false) }
     var showAddTrustedGatewayDialog by remember { mutableStateOf(false) }
@@ -249,6 +250,47 @@ fun SecurityDashboardScreen(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = "Open SIM Guard",
+                    tint = CyberCyan,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        // 2.7 Web & Mobile Anti-Fraud Defense Quick-Posture Card
+        item {
+            val fraudColor = when (antiFraudSummary.postureStatus) {
+                "CRITICAL_FRAUD_ALERT" -> CyberRed
+                "ELEVATED_RISK" -> CyberAmber
+                else -> CyberGreen
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CyberSurface)
+                    .border(1.dp, fraudColor.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                    .clickable { viewModel.refreshAntiFraudPosture() }
+                    .padding(14.dp)
+                    .testTag("dashboard_anti_fraud_card"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Web & Mobile Anti-Fraud • ${antiFraudSummary.overallDefenseScore}/100",
+                        color = fraudColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        text = "Web Blocked: ${antiFraudSummary.webThreatsBlockedCount} • Mobile Fraud Alerts: ${antiFraudSummary.mobileFraudAppsCount} • SIM Chain: ${if (antiFraudSummary.isSimSwapFraudChainActive) "ACTIVE" else "CLEAN"}",
+                        color = TextSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Audit Web & Mobile Anti-Fraud",
                     tint = CyberCyan,
                     modifier = Modifier.size(18.dp)
                 )
@@ -749,10 +791,16 @@ private fun GeminiNetworkRiskCard(
                             letterSpacing = 0.5.sp
                         )
                         Text(
-                            text = if (riskAssessment.isGeminiLive) "Provided by Gemini 3.5 Flash" else "Heuristic Engine Baseline",
-                            color = CyberCyan,
+                            text = if (riskAssessment.isGeminiLive) {
+                                "Provided by ${riskAssessment.modelUsed}"
+                            } else {
+                                riskAssessment.errorNotice?.let { "Offline Fallback ($it)" } ?: "Heuristic Engine Baseline"
+                            },
+                            color = if (riskAssessment.isGeminiLive) CyberCyan else CyberAmber,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

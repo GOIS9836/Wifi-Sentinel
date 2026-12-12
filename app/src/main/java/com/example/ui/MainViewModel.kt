@@ -89,11 +89,16 @@ import com.example.service.AdminUserManagementManager
 import com.example.service.AntigravityBridgeManager
 import com.example.service.LinuxSentryManager
 import com.example.service.LinuxSentryHubServer
+import com.example.data.local.AntiFraudIncidentEntity
 import com.example.data.local.SimGuardEventEntity
 import com.example.data.local.TrustedSimBaselineEntity
+import com.example.data.model.AiAgentUiState
+import com.example.data.model.AntiFraudPostureSummary
 import com.example.data.model.SimGuardActionResult
 import com.example.data.model.SimGuardUiState
+import com.example.data.model.WebUrlFraudResult
 import com.example.service.SimGuardManager
+import com.example.service.WebMobileAntiFraudEngine
 import android.net.Uri
 import android.provider.Settings
 import kotlinx.coroutines.Job
@@ -183,6 +188,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
 
     private val _isChatGenerating = MutableStateFlow(false)
     val isChatGenerating: StateFlow<Boolean> = _isChatGenerating.asStateFlow()
+
+    private val _streamingChatBuffer = MutableStateFlow("")
+    val streamingChatBuffer: StateFlow<String> = _streamingChatBuffer.asStateFlow()
+
+    lateinit var aiAgentUiState: StateFlow<AiAgentUiState>
+
+    val antiFraudSummary: StateFlow<AntiFraudPostureSummary> = WebMobileAntiFraudEngine.postureSummary
+
+    private val _lastWebFraudResult = MutableStateFlow<WebUrlFraudResult?>(null)
+    val lastWebFraudResult: StateFlow<WebUrlFraudResult?> = _lastWebFraudResult.asStateFlow()
+
+    private val _isInspectingWebUrl = MutableStateFlow(false)
+    val isInspectingWebUrl: StateFlow<Boolean> = _isInspectingWebUrl.asStateFlow()
+
+    lateinit var antiFraudIncidents: StateFlow<List<AntiFraudIncidentEntity>>
 
     val signalLogs: StateFlow<List<SignalLogEntity>>
     val securityAlerts: StateFlow<List<SecurityAlertEntity>>
@@ -453,6 +473,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
         )
         primaryTrustedGateway = repository.primaryTrustedGatewayFlow.stateIn(
             viewModelScope, SharingStarted.WhileSubscribed(5000), null
+        )
+        aiAgentUiState = repository.aiAgentUiState
+        antiFraudIncidents = repository.antiFraudIncidentsFlow.stateIn(
+            viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
         )
 
         viewModelScope.launch {
@@ -1247,15 +1271,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
         }
     }
 
-    fun runAiOptimization() {
+    fun runAiOptimization(forceRefresh: Boolean = false) {
         viewModelScope.launch {
             _isAiOptimizing.value = true
             try {
+                val btFlagged = perimeterBtDevices.value.count { it.isZeroToleranceFlagged && !it.isQuarantined }
                 val report = repository.generateAiOptimization(
-                    _wifiState.value,
-                    _discoveredDevices.value,
-                    _nearbyAccessPoints.value,
-                    _rogueApReport.value
+                    state = _wifiState.value,
+                    devices = _discoveredDevices.value,
+                    accessPoints = _nearbyAccessPoints.value,
+                    rogueApReport = _rogueApReport.value,
+                    antiFraudSummary = antiFraudSummary.value,
+                    simGuardState = simGuardState.value,
+                    btFlaggedCount = btFlagged,
+                    forceRefresh = forceRefresh
                 )
                 _aiReport.value = report
             } finally {
@@ -1266,22 +1295,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
 
     fun sendChatMessage(question: String) {
         if (question.isBlank()) return
-        val userMsg = ChatMessage(text = question, isUser = true)
+        val sanitizedDisplay = MacSanitizer.sanitizeTelecomPii(question.trim())
+        val userMsg = ChatMessage(text = sanitizedDisplay, isUser = true)
         _chatMessages.value = _chatMessages.value + userMsg
+        _streamingChatBuffer.value = ""
         _isChatGenerating.value = true
 
         viewModelScope.launch {
             try {
                 val answer = repository.askAiAdvisor(
-                    question,
-                    _wifiState.value,
-                    _discoveredDevices.value
+                    prompt = question,
+                    state = _wifiState.value,
+                    devices = _discoveredDevices.value,
+                    antiFraudSummary = antiFraudSummary.value,
+                    simGuardState = simGuardState.value,
+                    onChunk = { partial -> _streamingChatBuffer.value = partial }
                 )
                 _chatMessages.value = _chatMessages.value + ChatMessage(text = answer, isUser = false)
             } finally {
+                _streamingChatBuffer.value = ""
                 _isChatGenerating.value = false
             }
         }
+    }
+
+    fun resetAiChatSession() {
+        repository.clearAiChatSession()
+        _streamingChatBuffer.value = ""
+        _chatMessages.value = listOf(
+            ChatMessage(
+                text = "Started a fresh WiFi Sentinel AI session. Ask about RF channels, intruders, SIM Guard, or suspicious links.",
+                isUser = false
+            )
+        )
     }
 
     private fun checkGatewayTransitions(newState: WifiConnectionState) {
@@ -2298,6 +2344,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
 
                         _scannedApps.value = processedResults
                         SimGuardManager.updateCorrelatedApps(processedResults)
+                        launch {
+                            WebMobileAntiFraudEngine.auditMobileFraudPosture(
+                                scannedApps = processedResults,
+                                simGuardState = simGuardState.value,
+                                dao = repository.antiFraudDao()
+                            )
+                        }
                         _antivirusState.value = _antivirusState.value.copy(
                             isScanning = false,
                             scanProgress = 1f,
@@ -2566,7 +2619,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
                     gatewaysCount = gateways,
                     hasRogueGateway = hasRogueGateway,
                     hasArpSpoofing = hasArpSpoofing,
-                    rogueApReport = _rogueApReport.value
+                    rogueApReport = _rogueApReport.value,
+                    antiFraudSummary = antiFraudSummary.value,
+                    simGuardState = simGuardState.value,
+                    forceRefresh = false
                 )
                 _networkRiskAssessment.value = assessment
             } catch (e: Exception) {
@@ -3445,6 +3501,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application), G
     fun removeTrustedGateway(gatewayIp: String) {
         viewModelScope.launch {
             repository.deleteTrustedGateway(gatewayIp)
+        }
+    }
+
+    // =========================================================================
+    // WEB & MOBILE ANTI-FRAUD DEFENSE ACTIONS
+    // =========================================================================
+
+    fun inspectWebUrl(rawUrl: String) {
+        if (rawUrl.isBlank()) return
+        viewModelScope.launch {
+            _isInspectingWebUrl.value = true
+            try {
+                val baseResult = WebMobileAntiFraudEngine.inspectWebUrl(
+                    rawInput = rawUrl,
+                    dao = repository.antiFraudDao()
+                )
+                _lastWebFraudResult.value = baseResult
+                val aiNote = repository.analyzeUrlFraudWithAi(baseResult)
+                if (!aiNote.isNullOrBlank()) {
+                    _lastWebFraudResult.value = baseResult.copy(aiAdvisory = aiNote)
+                }
+            } finally {
+                _isInspectingWebUrl.value = false
+            }
+        }
+    }
+
+    fun refreshAntiFraudPosture() {
+        viewModelScope.launch {
+            WebMobileAntiFraudEngine.auditMobileFraudPosture(
+                scannedApps = _scannedApps.value,
+                simGuardState = simGuardState.value,
+                dao = repository.antiFraudDao()
+            )
+        }
+    }
+
+    fun clearAntiFraudIncidents() {
+        viewModelScope.launch {
+            _lastWebFraudResult.value = null
+            WebMobileAntiFraudEngine.clearAllIncidents(repository.antiFraudDao())
         }
     }
 

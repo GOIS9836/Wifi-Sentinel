@@ -73,7 +73,9 @@ data class NetworkRiskAssessment(
     val threatVectors: List<ThreatVectorBreakdown> = emptyList(),
     val recommendations: List<String> = emptyList(),
     val isGeminiLive: Boolean = true,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val modelUsed: String = "gemini-4-hydrogen",
+    val errorNotice: String? = null
 )
 
 enum class GatewayRouterType(val label: String) {

@@ -19,9 +19,10 @@ import androidx.room.RoomDatabase
         AdminPolicyEntity::class,
         AdminAuditLogEntity::class,
         TrustedSimBaselineEntity::class,
-        SimGuardEventEntity::class
+        SimGuardEventEntity::class,
+        AntiFraudIncidentEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -38,6 +39,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun adminAuditLogDao(): AdminAuditLogDao
     abstract fun trustedSimBaselineDao(): TrustedSimBaselineDao
     abstract fun simGuardEventDao(): SimGuardEventDao
+    abstract fun antiFraudDao(): AntiFraudDao
 
     companion object {
         @Volatile

@@ -22,6 +22,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -154,6 +156,10 @@ fun AntivirusCleanerScreen(
     val isExecutingScheduledScan by viewModel.isExecutingScheduledScan.collectAsState()
     val autoQuarantineUnsafeApps by viewModel.autoQuarantineUnsafeApps.collectAsState()
     val quarantinedPackages by viewModel.quarantinedPackageNames.collectAsState()
+    val antiFraudSummary by viewModel.antiFraudSummary.collectAsState()
+    val lastWebFraudResult by viewModel.lastWebFraudResult.collectAsState()
+    val isInspectingWebUrl by viewModel.isInspectingWebUrl.collectAsState()
+    val antiFraudIncidents by viewModel.antiFraudIncidents.collectAsState()
 
     val totalThreats = scannedApps.count {
         it.riskLevel == AppRiskLevel.CRITICAL || it.riskLevel == AppRiskLevel.HIGH_RISK || it.riskLevel == AppRiskLevel.SUSPICIOUS
@@ -223,15 +229,16 @@ fun AntivirusCleanerScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Sub-Tab Switcher (Antivirus / Cleaner / System Audit)
+                // Sub-Tab Switcher (Antivirus / Anti-Fraud / Cleaner / Schedule / Audit)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(CyberSurface)
                         .border(1.dp, CyberBorder, RoundedCornerShape(12.dp))
+                        .horizontalScroll(rememberScrollState())
                         .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     SubTabItem(
                         title = "Antivirus",
@@ -240,7 +247,18 @@ fun AntivirusCleanerScreen(
                         icon = Icons.Default.Shield,
                         isSelected = activeSubTab == 0,
                         onClick = { activeSubTab = 0 },
-                        modifier = Modifier.weight(1f).testTag("tab_antivirus")
+                        modifier = Modifier.testTag("tab_antivirus")
+                    )
+
+                    val fraudIssues = antiFraudSummary.mobileFraudAppsCount + antiFraudSummary.webThreatsBlockedCount
+                    SubTabItem(
+                        title = "Anti-Fraud",
+                        badge = if (fraudIssues > 0) "$fraudIssues" else null,
+                        badgeColor = CyberRed,
+                        icon = Icons.Default.Security,
+                        isSelected = activeSubTab == 4,
+                        onClick = { activeSubTab = 4 },
+                        modifier = Modifier.testTag("tab_anti_fraud")
                     )
 
                     val junkTotalBytes = junkCategories.filter { it.isSelected }.sumOf { it.sizeBytes }
@@ -251,7 +269,7 @@ fun AntivirusCleanerScreen(
                         icon = Icons.Default.CleaningServices,
                         isSelected = activeSubTab == 1,
                         onClick = { activeSubTab = 1 },
-                        modifier = Modifier.weight(1f).testTag("tab_cleaner")
+                        modifier = Modifier.testTag("tab_cleaner")
                     )
 
                     SubTabItem(
@@ -261,7 +279,7 @@ fun AntivirusCleanerScreen(
                         icon = Icons.Default.Alarm,
                         isSelected = activeSubTab == 2,
                         onClick = { activeSubTab = 2 },
-                        modifier = Modifier.weight(1.05f).testTag("tab_schedule")
+                        modifier = Modifier.testTag("tab_schedule")
                     )
 
                     SubTabItem(
@@ -271,7 +289,7 @@ fun AntivirusCleanerScreen(
                         icon = Icons.Default.Lock,
                         isSelected = activeSubTab == 3,
                         onClick = { activeSubTab = 3 },
-                        modifier = Modifier.weight(0.95f).testTag("tab_audit")
+                        modifier = Modifier.testTag("tab_audit")
                     )
                 }
             }
@@ -408,6 +426,25 @@ fun AntivirusCleanerScreen(
                     )
                 }
             }
+
+            4 -> {
+                // ==========================================
+                // WEB & MOBILE ANTI-FRAUD DEFENSE SUB-TAB
+                // ==========================================
+                item {
+                    AntiFraudShieldContent(
+                        posture = antiFraudSummary,
+                        lastWebResult = lastWebFraudResult,
+                        isInspectingUrl = isInspectingWebUrl,
+                        recentIncidents = antiFraudIncidents,
+                        onInspectUrl = { url -> viewModel.inspectWebUrl(url) },
+                        onRefreshAudit = { viewModel.refreshAntiFraudPosture() },
+                        onClearIncidents = { viewModel.clearAntiFraudIncidents() },
+                        onQuarantinePackage = { pkg -> viewModel.quarantineApp(pkg) },
+                        onOpenAppSettings = { pkg -> viewModel.launchAppSettings(context, pkg) }
+                    )
+                }
+            }
         }
     }
 }
@@ -436,7 +473,7 @@ private fun SubTabItem(
             .background(bg)
             .border(1.dp, border, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(

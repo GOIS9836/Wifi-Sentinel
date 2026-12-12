@@ -154,9 +154,12 @@ data class AiOptimizationReport(
     val bandSteeringAdvice: String = "",
     val actionItems: List<String> = emptyList(),
     val timestamp: Long = System.currentTimeMillis(),
-    val scanRundownDurationMs: Long = 1850L,
-    val aiInferenceLatencyMs: Long = 1200L,
-    val scoreValidityDurationSec: Long = 900L
+    val scanRundownDurationMs: Long = 0L,
+    val aiInferenceLatencyMs: Long = 0L,
+    val scoreValidityDurationSec: Long = 900L,
+    val isGeminiLive: Boolean = false,
+    val modelUsed: String = "gemini-4-hydrogen",
+    val errorNotice: String? = null
 )
 
 data class ChatMessage(

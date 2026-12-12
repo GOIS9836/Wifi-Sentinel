@@ -35,4 +35,13 @@
     <string name="sim_guard_release_lockdown_btn">Release Lockdown</string>
     <string name="sim_guard_events_title">SIM Guard Event &amp; Anomaly Ledger</string>
     <string name="sim_guard_events_empty">No SIM swap, 2G downgrade, or carrier anomalies detected.</string>
+    <string name="anti_fraud_title">Web &amp; Mobile Anti-Fraud Defense</string>
+    <string name="anti_fraud_subtitle">Phishing URL Inspector • Banking Overlay Shield • OTP 2FA &amp; SIM-Swap Correlation</string>
+    <string name="anti_fraud_url_label">Inspect Web Link, SMS Link, or Domain</string>
+    <string name="anti_fraud_inspect_btn">Verify URL</string>
+    <string name="anti_fraud_audit_btn">Audit Fraud Chains</string>
+    <string name="anti_fraud_clear_btn">Clear Ledger</string>
+    <string name="anti_fraud_no_mobile_alerts">Zero banking overlays, OTP interceptors, or modded clone fraud risks detected.</string>
+    <string name="ai_reset_chat_btn">New Chat</string>
+    <string name="ai_retry_btn">Retry Live Gemini</string>
 </resources>

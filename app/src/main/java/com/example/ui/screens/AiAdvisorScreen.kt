@@ -27,19 +27,27 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.res.stringResource
+import com.example.R
+import com.example.data.model.AiAgentUiState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -85,6 +93,8 @@ fun AiAdvisorScreen(
     val isOptimizing by viewModel.isAiOptimizing.collectAsState()
     val chatMessages by viewModel.chatMessages.collectAsState()
     val isGenerating by viewModel.isChatGenerating.collectAsState()
+    val streamingBuffer by viewModel.streamingChatBuffer.collectAsState()
+    val agentUiState by viewModel.aiAgentUiState.collectAsState()
     val liveNow by rememberLiveCurrentTime()
 
     var userQuery by remember { mutableStateOf("") }
@@ -103,9 +113,59 @@ fun AiAdvisorScreen(
                 isOptimizing = isOptimizing,
                 hasReport = aiReport != null,
                 reportTimestamp = aiReport?.timestamp,
+                modelBadge = aiReport?.modelUsed ?: "gemini-4-hydrogen",
+                agentUiState = agentUiState,
                 liveNow = liveNow,
-                onRunOptimization = { viewModel.runAiOptimization() }
+                onRunOptimization = { viewModel.runAiOptimization(forceRefresh = aiReport != null) }
             )
+        }
+
+        val currentErrorNotice = (agentUiState as? AiAgentUiState.Error)?.message ?: aiReport?.errorNotice
+        if (!currentErrorNotice.isNullOrBlank()) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CyberRed.copy(alpha = 0.12f))
+                        .border(1.dp, CyberRed.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .padding(12.dp)
+                        .testTag("ai_error_banner"),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = null,
+                            tint = CyberRed,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Gemini Live Error: $currentErrorNotice",
+                            color = TextPrimary,
+                            fontSize = 11.sp
+                        )
+                    }
+                    TextButton(
+                        onClick = { viewModel.runAiOptimization(forceRefresh = true) },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("ai_retry_button")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ai_retry_btn),
+                            color = CyberCyan,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
         }
 
         // Display AI Report Diagnostics if generated
@@ -169,7 +229,10 @@ fun AiAdvisorScreen(
 
         // Interactive AI Wi-Fi Consultant Chat
         item {
-            ChatSectionHeader(liveNow = liveNow)
+            ChatSectionHeader(
+                liveNow = liveNow,
+                onResetChat = { viewModel.resetAiChatSession() }
+            )
         }
 
         // Quick Prompt Suggestions
@@ -199,22 +262,40 @@ fun AiAdvisorScreen(
                 ) {
                     Box(
                         modifier = Modifier
+                            .fillMaxWidth(0.85f)
                             .clip(RoundedCornerShape(12.dp))
                             .background(CyberSurfaceElevated)
+                            .border(1.dp, CyberCyan.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
                             .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .testTag("ai_streaming_bubble")
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(
-                                color = CyberCyan,
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "Gemini AI is analyzing wireless telemetry...",
-                                color = TextSecondary,
-                                fontSize = 12.sp
-                            )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(
+                                    color = CyberCyan,
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (agentUiState is AiAgentUiState.Streaming) {
+                                        "Streaming via ${(agentUiState as AiAgentUiState.Streaming).activeModel}..."
+                                    } else {
+                                        "Gemini AI analyzing sanitized telemetry..."
+                                    },
+                                    color = CyberCyan,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            if (streamingBuffer.isNotBlank()) {
+                                Text(
+                                    text = streamingBuffer,
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp
+                                )
+                            }
                         }
                     }
                 }
@@ -244,6 +325,8 @@ private fun AiOptimizationHeroBanner(
     isOptimizing: Boolean,
     hasReport: Boolean,
     reportTimestamp: Long? = null,
+    modelBadge: String = "gemini-4-hydrogen",
+    agentUiState: AiAgentUiState = AiAgentUiState.Idle,
     liveNow: Long = System.currentTimeMillis(),
     onRunOptimization: () -> Unit
 ) {
@@ -287,9 +370,9 @@ private fun AiOptimizationHeroBanner(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Real-time RF synthesis, channel interference & intruder audit",
+                        text = "Model: $modelBadge • Cross-Domain RF, SIM & Anti-Fraud",
                         color = TextSecondary,
-                        fontSize = 12.sp
+                        fontSize = 11.sp
                     )
                 }
             }
@@ -305,7 +388,7 @@ private fun AiOptimizationHeroBanner(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "LATEST SYNTHESIS",
+                        text = "LATEST SYNTHESIS • ${if (agentUiState is AiAgentUiState.Success) "${agentUiState.latencyMs}ms" else modelBadge}",
                         color = TextMuted,
                         fontSize = 8.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -582,7 +665,8 @@ private fun ActionChecklistCard(
 
 @Composable
 private fun ChatSectionHeader(
-    liveNow: Long = System.currentTimeMillis()
+    liveNow: Long = System.currentTimeMillis(),
+    onResetChat: () -> Unit = {}
 ) {
     Row(
         modifier = Modifier
@@ -600,20 +684,35 @@ private fun ChatSectionHeader(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Interactive Wi-Fi Consultant",
+                text = "Interactive Security Consultant",
                 color = TextPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
             )
         }
 
-        Text(
-            text = "Live: ${TimeUtils.formatTime(liveNow)}",
-            color = CyberCyan,
-            fontSize = 10.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = onResetChat,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("reset_ai_chat_button")
+            ) {
+                Text(
+                    text = stringResource(R.string.ai_reset_chat_btn),
+                    color = CyberCyan,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Text(
+                text = TimeUtils.formatTime(liveNow),
+                color = CyberTeal,
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 

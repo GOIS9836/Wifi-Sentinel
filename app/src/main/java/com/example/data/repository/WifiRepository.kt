@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import com.example.data.local.AntiFraudIncidentEntity
 import com.example.data.local.AppDatabase
 import com.example.data.local.DetectedThreatEntity
 import com.example.data.local.NetworkConnectionHistoryEntity
@@ -7,7 +8,9 @@ import com.example.data.local.NetworkDeviceEntity
 import com.example.data.local.SecurityAlertEntity
 import com.example.data.local.SignalLogEntity
 import com.example.data.local.TrustedGateway
+import com.example.data.model.AiAgentUiState
 import com.example.data.model.AiOptimizationReport
+import com.example.data.model.AntiFraudPostureSummary
 import com.example.data.model.BtDeviceType
 import com.example.data.model.BtPerimeterDevice
 import com.example.data.model.DiscoveredDevice
@@ -16,8 +19,10 @@ import com.example.data.model.NearbyAccessPoint
 import com.example.data.model.NetworkHardeningRecommendation
 import com.example.data.model.NetworkRiskAssessment
 import com.example.data.model.RogueApAuditReport
+import com.example.data.model.SimGuardUiState
 import com.example.data.model.ThreatLevel
 import com.example.data.model.UnethicalDevice
+import com.example.data.model.WebUrlFraudResult
 import com.example.data.model.WifiConnectionState
 import com.example.data.remote.GeminiService
 import com.example.security.MacSanitizer
@@ -43,6 +48,10 @@ class WifiRepository(
     val securityAlertsFlow: Flow<List<SecurityAlertEntity>> = database.securityAlertDao().getAllAlerts()
     val unacknowledgedAlertsCount: Flow<Int> = database.securityAlertDao().getUnacknowledgedCount()
     val trustedGatewaysFlow: Flow<List<TrustedGateway>> = database.trustedGatewayDao().getAllTrustedGateways()
+    val antiFraudIncidentsFlow: Flow<List<AntiFraudIncidentEntity>> = database.antiFraudDao().getAllIncidents()
+    val aiAgentUiState: StateFlow<AiAgentUiState> = geminiService.agentUiState
+
+    fun antiFraudDao() = database.antiFraudDao()
     val primaryTrustedGatewayFlow: Flow<TrustedGateway?> = database.trustedGatewayDao().getPrimaryGateway()
 
     // Historical Network Connection & Threat Sentry Flows
@@ -289,9 +298,22 @@ class WifiRepository(
         state: WifiConnectionState,
         devices: List<DiscoveredDevice>,
         accessPoints: List<NearbyAccessPoint>,
-        rogueApReport: RogueApAuditReport? = null
+        rogueApReport: RogueApAuditReport? = null,
+        antiFraudSummary: AntiFraudPostureSummary? = null,
+        simGuardState: SimGuardUiState? = null,
+        btFlaggedCount: Int = 0,
+        forceRefresh: Boolean = false
     ): AiOptimizationReport {
-        return geminiService.analyzeWifiAndOptimize(state, devices, accessPoints, rogueApReport)
+        return geminiService.analyzeWifiAndOptimize(
+            telemetry = state,
+            devices = devices,
+            accessPoints = accessPoints,
+            rogueApReport = rogueApReport,
+            antiFraudSummary = antiFraudSummary,
+            simGuardState = simGuardState,
+            btFlaggedCount = btFlaggedCount,
+            forceRefresh = forceRefresh
+        )
     }
 
     fun auditRogueAccessPoints(
@@ -305,16 +327,35 @@ class WifiRepository(
     suspend fun askAiAdvisor(
         prompt: String,
         state: WifiConnectionState,
-        devices: List<DiscoveredDevice>
+        devices: List<DiscoveredDevice>,
+        antiFraudSummary: AntiFraudPostureSummary? = null,
+        simGuardState: SimGuardUiState? = null,
+        onChunk: ((String) -> Unit)? = null
     ): String {
-        return geminiService.askAdvisor(prompt, state, devices)
+        return geminiService.askAdvisor(
+            userQuestion = prompt,
+            telemetry = state,
+            devices = devices,
+            antiFraudSummary = antiFraudSummary,
+            simGuardState = simGuardState,
+            onChunk = onChunk
+        )
+    }
+
+    fun clearAiChatSession() {
+        geminiService.clearChatSession()
+    }
+
+    suspend fun analyzeUrlFraudWithAi(result: WebUrlFraudResult): String? {
+        return geminiService.analyzeUrlFraudWithAi(result)
     }
 
     suspend fun generateNetworkHardeningRecommendations(
         unknownDevices: List<DiscoveredDevice>,
-        state: WifiConnectionState
+        state: WifiConnectionState,
+        forceRefresh: Boolean = false
     ): List<NetworkHardeningRecommendation> {
-        return geminiService.generateNetworkHardeningRecommendations(unknownDevices, state)
+        return geminiService.generateNetworkHardeningRecommendations(unknownDevices, state, forceRefresh)
     }
 
     suspend fun analyzeNetworkRiskScore(
@@ -326,7 +367,10 @@ class WifiRepository(
         gatewaysCount: Int,
         hasRogueGateway: Boolean,
         hasArpSpoofing: Boolean,
-        rogueApReport: RogueApAuditReport? = null
+        rogueApReport: RogueApAuditReport? = null,
+        antiFraudSummary: AntiFraudPostureSummary? = null,
+        simGuardState: SimGuardUiState? = null,
+        forceRefresh: Boolean = false
     ): NetworkRiskAssessment {
         return geminiService.analyzeCurrentNetworkRiskScore(
             telemetry = state,
@@ -337,7 +381,10 @@ class WifiRepository(
             gatewaysCount = gatewaysCount,
             hasRogueGateway = hasRogueGateway,
             hasArpSpoofing = hasArpSpoofing,
-            rogueApReport = rogueApReport
+            rogueApReport = rogueApReport,
+            antiFraudSummary = antiFraudSummary,
+            simGuardState = simGuardState,
+            forceRefresh = forceRefresh
         )
     }
 

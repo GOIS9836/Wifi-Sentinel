@@ -127,6 +127,10 @@ object LinuxSentryHubServer {
                     val json = SimGuardManager.buildSanitizedSimGuardJson()
                     sendJsonResponse(output, 200, json)
                 }
+                method == "GET" && path.startsWith("/api/v1/anti-fraud/status") -> {
+                    val json = WebMobileAntiFraudEngine.buildSanitizedAntiFraudJson()
+                    sendJsonResponse(output, 200, json)
+                }
                 method == "GET" && path.startsWith("/api/v1/nodes") -> {
                     val nodes = LinuxSentryManager.linuxNodes.value
                     val sb = StringBuilder("[")
