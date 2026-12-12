@@ -21,7 +21,6 @@ import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
-import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.Schema
@@ -203,7 +202,7 @@ class GeminiService {
         schema: Schema? = null,
         maxTokens: Int = 4096
     ): Pair<GenerativeModel, GenerativeModel> {
-        val ai = Firebase.ai(backend = GenerativeBackend.googleAI())
+        val ai = Firebase.ai
         val primaryConfig = if (schema != null) {
             jsonModelConfig(schema, ThinkingLevel.LOW, maxTokens)
         } else {
@@ -241,7 +240,7 @@ class GeminiService {
 
     // Ultra-fast Flash-Lite model for lightweight interactive Web URL anti-fraud verdict explanations
     private val lightweightFraudModel by lazy {
-        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+        Firebase.ai.generativeModel(
             modelName = FALLBACK_MODEL_NAME,
             generationConfig = jsonModelConfig(phishingUrlSchema, ThinkingLevel.MINIMAL, maxTokens = 1024),
             systemInstruction = sentinelSystemInstruction

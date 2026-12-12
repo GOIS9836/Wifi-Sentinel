@@ -23,21 +23,22 @@ private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
  * so DebugAppCheckProviderFactory reads it deterministically without race conditions.
  */
 fun configureAppCheck(context: Context, intent: Intent?) {
+    val appContext = context.applicationContext ?: context
     try {
-        if (FirebaseApp.getApps(context).isEmpty()) {
-            FirebaseApp.initializeApp(context)
+        if (FirebaseApp.getApps(appContext).isEmpty()) {
+            FirebaseApp.initializeApp(appContext)
         }
 
-        if (FirebaseApp.getApps(context).isEmpty()) {
+        if (FirebaseApp.getApps(appContext).isEmpty()) {
             Log.e(TAG, "FirebaseApp failed to initialize; skipping App Check provider setup.")
             return
         }
 
         if (BuildConfig.DEBUG) {
-            val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
+            val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)?.trim()
             if (!debugToken.isNullOrEmpty()) {
                 val persistenceKey = FirebaseApp.getInstance().persistenceKey
-                val prefs = context.getSharedPreferences(
+                val prefs = appContext.getSharedPreferences(
                     "$DEBUG_STORE_PREFIX$persistenceKey",
                     Context.MODE_PRIVATE
                 )
